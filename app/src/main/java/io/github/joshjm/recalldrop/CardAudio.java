@@ -1,17 +1,13 @@
 package io.github.joshjm.recalldrop;
 
 import android.content.Context;
-import android.database.Cursor;
 import android.media.AudioAttributes;
 import android.media.AudioFocusRequest;
 import android.media.AudioManager;
 import android.media.MediaPlayer;
 import android.net.Uri;
-import android.provider.DocumentsContract;
 
 import java.io.IOException;
-import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
@@ -25,7 +21,6 @@ final class CardAudio {
             .setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build();
     private final AudioFocusRequest focus;
     private MediaPlayer player;
-    private int generation;
     private boolean focused;
 
     CardAudio(Context context, Consumer<String> status) {
@@ -40,58 +35,24 @@ final class CardAudio {
                 }).build();
     }
 
-    private List<Uri> resolve(Uri tree, List<String> names) {
-        Uri children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree));
-        String[] columns = {DocumentsContract.Document.COLUMN_DISPLAY_NAME, DocumentsContract.Document.COLUMN_DOCUMENT_ID};
-        Map<String, Uri> files = new HashMap<>();
-        try (Cursor cursor = context.getContentResolver().query(children, columns, null, null, null)) {
-            if (cursor == null) throw new IllegalStateException("Cannot open folder");
-            while (cursor.moveToNext()) {
-                String name = cursor.getString(0);
-                if (names.contains(name)) {
-                    files.put(name, DocumentsContract.buildDocumentUriUsingTree(tree, cursor.getString(1)));
-                    if (files.size() == names.size()) break;
-                }
-            }
-        }
-        List<Uri> clips = new ArrayList<>();
-        for (String name : names) clips.add(files.get(name));
-        return clips;
-    }
-
-    void play(List<String> names) {
+    void play(List<String> names, Map<String, Uri> files) {
         stop();
         if (names.isEmpty()) return;
-        String tree = settings.media();
-        if (tree == null) {
-            status.accept("Choose an audio folder in RecallDrop to play " + names.get(0));
-            return;
-        }
         if (audio.getStreamVolume(AudioManager.STREAM_MUSIC) == 0) {
             status.accept("Media volume is off. Turn it up and tap Replay.");
             return;
         }
-        int request = generation;
-        status.accept("Loading audio…");
-        Decks.run(context, db -> resolve(Uri.parse(tree), names), clips -> {
-            if (request != generation) return;
-            if (settings.interrupted() || audio.requestAudioFocus(focus) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
-                status.accept("Audio unavailable right now. Tap Replay to try again.");
-                return;
-            }
-            focused = true;
-            status.accept("");
-            start(names, clips, 0);
-        }, error -> {
-            if (request == generation) status.accept("Cannot read audio. Choose the folder again in RecallDrop.");
-        });
+        if (settings.interrupted() || audio.requestAudioFocus(focus) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
+            status.accept("Audio unavailable right now. Tap Replay to try again.");
+            return;
+        }
+        focused = true;
+        status.accept("");
+        start(names, files, 0);
     }
 
-    private void start(List<String> names, List<Uri> clips, int index) {
-        while (index < clips.size() && clips.get(index) == null) {
-            status.accept("Missing audio: " + names.get(index++));
-        }
-        if (index == clips.size()) {
+    private void start(List<String> names, Map<String, Uri> files, int index) {
+        if (index == names.size()) {
             stop();
             return;
         }
@@ -106,14 +67,14 @@ final class CardAudio {
             if (p != player) return;
             p.release();
             player = null;
-            start(names, clips, current + 1);
+            start(names, files, current + 1);
         });
         player.setOnErrorListener((p, what, extra) -> {
             if (p == player) failed(names.get(current));
             return true;
         });
         try {
-            player.setDataSource(context, clips.get(index));
+            player.setDataSource(context, files.get(names.get(index)));
             player.prepareAsync();
         } catch (IOException | IllegalArgumentException | SecurityException e) {
             failed(names.get(index));
@@ -122,11 +83,10 @@ final class CardAudio {
 
     private void failed(String name) {
         stop();
-        status.accept("Cannot play " + name + ". Check the file and audio folder.");
+        status.accept("Cannot play " + name + ". Check the file and media folder.");
     }
 
     void stop() {
-        generation++;
         if (player != null) {
             player.release();
             player = null;

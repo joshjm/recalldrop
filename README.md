@@ -45,16 +45,28 @@ Imports append to **My cards**. Saving cards switches to that source. Use
 Open the desired deck in AnkiDroid first, then choose **Review source →
 AnkiDroid** and grant database access. RecallDrop gets the next due card from
 the selected deck. Ratings go back to AnkiDroid's scheduler, not to a local
-copy. It does not import `.apkg` files. Use AnkiDroid directly for images,
-complex formatting, scripts and interactive templates.
+copy. Import `.apkg` files in AnkiDroid, not RecallDrop.
 
-### Play audio
+AnkiDroid reviews use the deck's HTML and note-type CSS, including ruby
+readings above kanji, highlights, expandable notes, dark-mode styles and inline images. Scroll
+inside long cards; the review controls stay in place. Rendering uses Android
+System WebView without JavaScript, navigation, network access or direct file
+access. Interactive templates, external fonts and remote images aren't
+supported. Local cards stay plain text.
 
-Use a `[sound:filename.mp3]` tag on either side. Under **Audio folder**, select
-the folder containing those files. For AnkiDroid, select `collection.media`
-if Android makes it available. Otherwise copy the audio files into a folder
-under Documents and select that folder. Match filenames exactly, including
-capitalization. Subfolders aren't searched.
+### Link audio and images
+
+Tap **Choose media folder** on a card, or open **Media folder → Choose
+folder** on the home screen. RecallDrop asks Android to open
+`AnkiDroid/collection.media` in internal storage the first time. Tap **Use
+this folder** and allow access. Android requires your approval; RecallDrop
+remembers the selected folder and starts there next time.
+
+If the picker opens elsewhere or AnkiDroid keeps media in a private location,
+copy the sounds and pictures to a folder under Documents and choose it
+instead. Use matching filenames, including capitalization, directly in the
+folder. Subfolders aren't searched. For local cards, use a
+`[sound:filename.mp3]` tag on either side.
 
 **Autoplay each side** plays the visible side's clips in order. **Replay**
 works even with autoplay off. Playback uses Android media volume and stops

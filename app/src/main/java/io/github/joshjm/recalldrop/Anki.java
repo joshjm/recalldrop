@@ -4,15 +4,11 @@ import android.content.ContentResolver;
 import android.content.ContentValues;
 import android.database.Cursor;
 import android.net.Uri;
-import android.text.Html;
-
-import java.util.regex.Pattern;
 
 final class Anki {
     static final String PERMISSION = "com.ichi2.anki.permission.READ_WRITE_DATABASE";
     static final String AUTHORITY = "com.ichi2.anki.flashcards";
     private static final String BASE = "content://" + AUTHORITY + "/";
-    private static final Pattern CODE = Pattern.compile("(?is)<(style|script)\\b[^>]*>.*?</\\1\\s*>");
     private final ContentResolver resolver;
 
     Anki(ContentResolver resolver) {
@@ -34,9 +30,14 @@ final class Anki {
         }
     }
 
-    private static String text(String html) {
-        return Html.fromHtml(CODE.matcher(html).replaceAll(""), Html.FROM_HTML_MODE_COMPACT)
-                .toString().replace("\uFFFC", "[image]").trim();
+    private String styling(long noteId) {
+        try (Cursor note = query("notes/" + noteId, "mid")) {
+            if (!note.moveToFirst()) throw new IllegalStateException("AnkiDroid note not found.");
+            try (Cursor model = query("models/" + note.getLong(0), "css")) {
+                if (!model.moveToFirst()) throw new IllegalStateException("AnkiDroid note type not found.");
+                return model.isNull(0) ? "" : model.getString(0);
+            }
+        }
     }
 
     Card next() {
@@ -48,7 +49,7 @@ final class Anki {
             try (Cursor card = query("notes/" + id + "/cards/" + ord, "question", "answer")) {
                 if (!card.moveToFirst()) throw new IllegalStateException("Card not found. Reopen AnkiDroid.");
                 String front = card.getString(0);
-                return new Card(id, ord, text(front), text(Card.answerOnly(front, card.getString(1))), 0);
+                return new Card(id, ord, front, Card.answerOnly(front, card.getString(1)), 0, styling(id));
             }
         }
     }

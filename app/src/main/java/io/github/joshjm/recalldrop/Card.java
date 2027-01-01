@@ -5,7 +5,11 @@ import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-record Card(long id, int ordinal, String front, String back, int interval) {
+record Card(long id, int ordinal, String front, String back, int interval, String css) {
+    Card(long id, int ordinal, String front, String back, int interval) {
+        this(id, ordinal, front, back, interval, "");
+    }
+
     static final int SAMPLE = 0, PERSONAL = 1, ANKI = 2;
     static final String[] SOURCES = {"Sample deck", "My cards", "AnkiDroid"};
     static final String[] GRADES = {"Again", "Hard", "Good", "Easy"};
@@ -18,10 +22,14 @@ record Card(long id, int ordinal, String front, String back, int interval) {
     record Face(String text, List<String> sounds) {}
 
     static Face face(String raw) {
-        Matcher tags = SOUND.matcher(raw);
         List<String> sounds = new ArrayList<>();
+        return new Face(stripSounds(raw, sounds).trim(), sounds);
+    }
+
+    static String stripSounds(String raw, List<String> sounds) {
+        Matcher tags = SOUND.matcher(raw);
         while (tags.find()) sounds.add(tags.group(1));
-        return new Face(tags.replaceAll("").trim(), sounds);
+        return tags.replaceAll("");
     }
 
     static String answerOnly(String question, String answer) {

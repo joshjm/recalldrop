@@ -69,6 +69,7 @@ public final class DropService extends AccessibilityService {
     private boolean eligibleApp() {
         return connected && settings.running() && foreground != null && pane == Pane.NONE
                 && !foreground.equals(getPackageName()) && !foreground.equals(SYSTEM_UI)
+                && !foreground.equals("com.android.documentsui") && !foreground.equals("com.google.android.documentsui")
                 && !foreground.equals("android") && !foreground.endsWith(".permissioncontroller")
                 && !settings.excluded().contains(foreground)
                 && !settings.needsPhoneAccess();

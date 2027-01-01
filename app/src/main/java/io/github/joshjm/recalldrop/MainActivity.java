@@ -20,6 +20,7 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.materialswitch.MaterialSwitch;
 
 public final class MainActivity extends Page {
+    static final String LINK_MEDIA = "io.github.joshjm.recalldrop.LINK_MEDIA";
     private boolean active;
     private int generation;
     private Review review;
@@ -51,6 +52,12 @@ public final class MainActivity extends Page {
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         page("RecallDrop", true);
+        if (state == null && LINK_MEDIA.equals(getIntent().getAction())) pickFolder();
+    }
+
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        if (LINK_MEDIA.equals(intent.getAction())) pickFolder();
     }
 
     @Override protected void onResume() {
@@ -127,7 +134,7 @@ public final class MainActivity extends Page {
         body.addView(ui.option("Excluded apps", excluded == 0 ? "Choose where to hide cards" : excluded + " excluded",
                 () -> startActivity(new Intent(this, ExclusionsActivity.class))));
         ui.divider(body);
-        ui.add(body, ui.heading("Audio"), 22);
+        ui.add(body, ui.heading("Audio and images"), 22);
         MaterialSwitch auto = new MaterialSwitch(this);
         auto.setText(R.string.autoplay);
         auto.setTextSize(17);
@@ -138,9 +145,9 @@ public final class MainActivity extends Page {
                 settings.prefs.edit().putBoolean(Settings.AUTOPLAY, checked).apply());
         body.addView(auto);
         String media = settings.media();
-        String name = media == null ? "Link files for [sound:filename.mp3]"
+        String name = media == null ? "Link AnkiDroid sounds and images"
                 : DocumentsContract.getTreeDocumentId(Uri.parse(media));
-        body.addView(ui.option("Audio folder", name, this::audioFolder));
+        body.addView(ui.option("Media folder", name, this::mediaFolder));
         if (enabled) {
             ui.divider(body);
             body.addView(ui.option("Accessibility settings", "Manage RecallDrop access", this::openAccessibility));
@@ -192,8 +199,8 @@ public final class MainActivity extends Page {
         }
         new MaterialAlertDialogBuilder(this).setTitle("Review with AnkiDroid")
                 .setMessage("Choose a deck in AnkiDroid first. RecallDrop reads the next due card and writes ratings "
-                        + "back to that deck. Skip leaves it unchanged.\n\nFor sound, link your media in Audio folder. "
-                        + "Images and interactive cards need AnkiDroid.")
+                        + "back to that deck. Skip leaves it unchanged.\n\nLink your Media folder for images and sound. "
+                        + "Interactive scripts stay off.")
                 .setPositiveButton("Connect", (d, i) -> anki.launch(Anki.PERMISSION))
                 .setNegativeButton("Cancel", null).show();
     }
@@ -258,12 +265,20 @@ public final class MainActivity extends Page {
         }
     }
 
-    private void audioFolder() {
-        MaterialAlertDialogBuilder builder = new MaterialAlertDialogBuilder(this).setTitle("Link audio files")
-                .setMessage("Choose a folder on this device containing the exact filenames in your cards. "
-                        + "For AnkiDroid, select collection.media or copy its audio files to a folder in Documents. "
-                        + "Only files directly inside the chosen folder are used.")
-                .setPositiveButton("Choose folder", (d, i) -> folder.launch(null))
+    private void pickFolder() {
+        try {
+            folder.launch(MediaFolder.initialLocation(settings.media()));
+        } catch (ActivityNotFoundException e) {
+            message("No folder picker available. Enable the Android Files app.");
+        }
+    }
+
+    private void mediaFolder() {
+        MaterialAlertDialogBuilder builder = new MaterialAlertDialogBuilder(this).setTitle("Link sounds and images")
+                .setMessage("Look for AnkiDroid/collection.media or choose another folder. Tap Use this folder "
+                        + "to grant read access once.\n\nIf Android hides a private folder, copy the files "
+                        + "to a folder in Documents and choose it instead.")
+                .setPositiveButton("Choose folder", (d, i) -> pickFolder())
                 .setNegativeButton("Cancel", null);
         if (settings.media() != null) builder.setNeutralButton("Unlink", (d, i) -> {
             release(Uri.parse(settings.media()));
