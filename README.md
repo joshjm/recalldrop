@@ -25,7 +25,7 @@ station) and **電車** (でんしゃ, train), with example sentences and Japane
 1. In **AnkiDroid**, choose **Import → Deck package (.apkg)**, select the
    downloaded file and open **Japanese by Rail**.
 2. In **RecallDrop**, choose **Review source → AnkiDroid** and allow database
-   access. [Link your media folder](#link-audio-and-images) for pronunciation.
+   access. [Link or copy media](#link-audio-and-images) for pronunciation.
 3. Tap **Review now** or [set up automatic reviews](#get-started).
 
 [20-second portrait reel](https://joshjm.github.io/recalldrop/RecallDrop-reel.mp4) ·
@@ -73,6 +73,13 @@ Android may restrict accessibility services for apps installed from a file.
 Review the app and the permissions first. Only enable the service if you trust
 the app and your device permits it. Manual reviews work without the service.
 
+**No cards while scrolling?** Check that automatic reviews are on, the
+selected deck has due cards and the app isn't excluded. RecallDrop counts
+stretches of movement rather than every frame of a swipe. Some screens,
+including feeds and Reels in Instagram, may not send Android scroll events.
+Set **Timer** alongside **Scrolling** for a backup. It stays off if you
+choose **Off**.
+
 ### Add your own cards
 
 Open **My cards** to add a card, tap an existing card to edit or delete it,
@@ -103,7 +110,8 @@ Imports append to **My cards**. Saving cards switches to that source. Use
 Open the desired deck in AnkiDroid first, then choose **Review source →
 AnkiDroid** and grant database access. RecallDrop gets the next due card from
 the selected deck. Ratings go back to AnkiDroid's scheduler, not to a local
-copy. Import `.apkg` files in AnkiDroid, not RecallDrop.
+copy. Import cards in AnkiDroid. RecallDrop can copy just the media from
+the same `.apkg` file.
 
 AnkiDroid reviews use the deck's HTML and note-type CSS, including furigana
 above kanji, highlights, expandable notes, dark-mode styles and inline
@@ -114,17 +122,34 @@ supported. Local cards stay plain text.
 
 ### Link audio and images
 
-Tap **Choose media folder** on a card, or open **Media folder → Choose
-folder** on the home screen. RecallDrop asks Android to open
-`AnkiDroid/collection.media` in internal storage the first time. Tap **Use
-this folder** and allow access. Android requires your approval; RecallDrop
-remembers the selected folder and starts there next time.
+Open **Media folder** on the home screen or **Find folder or copy from
+.apkg** on a card. AnkiDroid supplies card text and ratings, but does not
+give RecallDrop access to the pictures and recordings. Choose one option:
 
-If the picker opens elsewhere or AnkiDroid keeps media in a private location,
-copy the sounds and pictures to a folder under Documents and choose it
-instead. Use matching filenames, including capitalization, directly in the
-folder. Subfolders aren't searched. For local cards, use a
-`[sound:filename.mp3]` tag on either side.
+**Link a shared folder.** In AnkiDroid, look at **Settings → Advanced →
+AnkiDroid directory**. Don't change it. `/storage/emulated/0` and `/sdcard`
+mean **Internal storage**. In RecallDrop, **Try default AnkiDroid folder**
+asks Android to open `AnkiDroid/collection.media`. If the picker opens
+elsewhere, follow the path you just checked, open `collection.media`, then
+tap **Use this folder**. Android requires your approval. RecallDrop also
+detects `collection.media` inside an already linked `AnkiDroid` folder.
+Use **Choose another folder** to replace an incorrect selection.
+
+**Copy media from a deck.** If the path includes `Android/data` or the folder
+is private, you don't need to browse for it. Tap **Copy media from .apkg**
+and select your original deck file or export a deck from AnkiDroid with
+media included. Wait for the file count. Repeat for other decks. This works
+offline with legacy and modern packages, without importing cards, running
+scripts or changing your schedule.
+
+Linked files take priority. For missing files, RecallDrop uses the newest
+matching private copy. Filenames must match exactly, including capitalization.
+**Clear copied media** removes all copies from RecallDrop, not the original
+packages or linked files. Copy again after your media changes. Allow temporary
+space for the package and the extracted files. Each import supports up to
+2 GiB each of package and extracted media, 64 MiB per file, 100,000 media
+entries and a 16 MiB index. For local cards, add `[sound:filename.mp3]` on
+either side.
 
 **Autoplay each side** plays the visible side's clips in order. Tap the
 speaker for **Replay**, even with autoplay off. Playback uses Android media
@@ -136,7 +161,9 @@ volume, audio output, the selected folder and Android codec support.
 - The accessibility service uses foreground app identifiers and scroll events.
   It doesn't retrieve window contents, perform gestures or store an app usage
   history. The app has no Internet permission. The Android folder picker grants
-  read access to the selected folder; **Unlink** releases it.
+  read access to the selected folder; **Unlink folder** releases it. Deck
+  packages are processed in private storage; only supported audio and image
+  files are kept after a successful copy.
 - Phone state is used to suppress cards while ringing and during calls. The
   app doesn't request contacts, call logs, microphone or dialing permissions.
   Locking the device or switching to an excluded app dismisses a pop-up.

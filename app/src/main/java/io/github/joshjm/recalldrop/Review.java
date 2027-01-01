@@ -204,15 +204,13 @@ final class Review {
         Set<String> names = new HashSet<>(sounds);
         if (html != null) names.addAll(html.images().values());
         String tree = settings.media();
-        if (tree == null || names.isEmpty()) {
-            present(request, html, sounds, answer, Collections.emptyMap(),
-                    names.isEmpty() ? null : "Link your media folder for sound and images.");
+        if (names.isEmpty()) {
+            present(request, html, sounds, answer, Collections.emptyMap(), null);
             return;
         }
-        Decks.run(ui.context, db -> MediaFolder.find(ui.context.getContentResolver(), tree, names), files -> {
-            names.removeAll(files.keySet());
-            present(request, html, sounds, answer, files, names.isEmpty() ? null : "Missing file: " + names.iterator().next());
-        }, message -> present(request, html, sounds, answer, Collections.emptyMap(), "Cannot read this media folder."));
+        Decks.run(ui.context, db -> MediaFolder.find(ui.context, tree, names),
+                result -> present(request, html, sounds, answer, result.files(), result.problem()),
+                message -> present(request, html, sounds, answer, Collections.emptyMap(), "Cannot read media. Check your files."));
     }
 
     private void present(int request, CardHtml html, List<String> sounds, boolean answer,
@@ -301,15 +299,15 @@ final class Review {
     }
 
     private void linkMedia(String reason) {
-        if (media.findViewWithTag(MainActivity.LINK_MEDIA) != null) return;
+        if (media.findViewWithTag(MediaActivity.class) != null) return;
         TextView hint = ui.text(reason, 14, R.color.secondary_text);
         hint.setMaxLines(2);
         hint.setEllipsize(TextUtils.TruncateAt.END);
-        hint.setTag(MainActivity.LINK_MEDIA);
+        hint.setTag(MediaActivity.class);
         ui.add(media, hint, 8);
-        ui.add(media, ui.button("Choose media folder", false, () -> {
+        ui.add(media, ui.button("Find folder or copy from .apkg", false, () -> {
             dismiss();
-            ui.context.startActivity(new Intent(ui.context, MainActivity.class).setAction(MainActivity.LINK_MEDIA)
+            ui.context.startActivity(new Intent(ui.context, MediaActivity.class)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP));
         }), 4);
     }

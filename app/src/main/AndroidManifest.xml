@@ -19,6 +19,7 @@
         android:theme="@style/Theme.RecallDrop">
         <activity android:name=".CardsActivity" android:exported="false" />
         <activity android:name=".ExclusionsActivity" android:exported="false" />
+        <activity android:name=".MediaActivity" android:exported="false" />
         <activity android:name=".MainActivity" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

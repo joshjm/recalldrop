@@ -5,9 +5,7 @@ import android.accessibilityservice.AccessibilityServiceInfo;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.pm.PackageManager;
-import android.net.Uri;
 import android.os.Bundle;
-import android.provider.DocumentsContract;
 import android.view.accessibility.AccessibilityManager;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -20,7 +18,6 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.materialswitch.MaterialSwitch;
 
 public final class MainActivity extends Page {
-    static final String LINK_MEDIA = "io.github.joshjm.recalldrop.LINK_MEDIA";
     private boolean active;
     private int generation;
     private Review review;
@@ -35,29 +32,10 @@ public final class MainActivity extends Page {
                 else message("Allow AnkiDroid database access in App info → Permissions to review this deck.");
                 render();
             });
-    private final ActivityResultLauncher<Uri> folder = registerForActivityResult(
-            new ActivityResultContracts.OpenDocumentTree(), uri -> {
-                if (uri == null) return;
-                try {
-                    getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                    String old = settings.media();
-                    settings.prefs.edit().putString(Settings.MEDIA, uri.toString()).apply();
-                    if (old != null && !old.equals(uri.toString())) release(Uri.parse(old));
-                    render();
-                } catch (SecurityException e) {
-                    message("Cannot keep access to this folder. Choose another folder on this device.");
-                }
-            });
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         page("RecallDrop", true);
-        if (state == null && LINK_MEDIA.equals(getIntent().getAction())) pickFolder();
-    }
-
-    @Override protected void onNewIntent(Intent intent) {
-        super.onNewIntent(intent);
-        if (LINK_MEDIA.equals(intent.getAction())) pickFolder();
     }
 
     @Override protected void onResume() {
@@ -144,10 +122,8 @@ public final class MainActivity extends Page {
         auto.setOnCheckedChangeListener((button, checked) ->
                 settings.prefs.edit().putBoolean(Settings.AUTOPLAY, checked).apply());
         body.addView(auto);
-        String media = settings.media();
-        String name = media == null ? "Link AnkiDroid sounds and images"
-                : DocumentsContract.getTreeDocumentId(Uri.parse(media));
-        body.addView(ui.option("Media folder", name, this::mediaFolder));
+        body.addView(ui.option("Media folder", "Find collection.media or copy media from .apkg",
+                () -> startActivity(new Intent(this, MediaActivity.class))));
         if (enabled) {
             ui.divider(body);
             body.addView(ui.option("Accessibility settings", "Manage RecallDrop access", this::openAccessibility));
@@ -199,7 +175,8 @@ public final class MainActivity extends Page {
         }
         new MaterialAlertDialogBuilder(this).setTitle("Review with AnkiDroid")
                 .setMessage("Choose a deck in AnkiDroid first. RecallDrop reads the next due card and writes ratings "
-                        + "back to that deck. Skip leaves it unchanged.\n\nLink your Media folder for images and sound. "
+                        + "back to that deck. Skip leaves it unchanged.\n\nFor images and sound, use Media folder "
+                        + "to link files or copy them from a deck package. "
                         + "Interactive scripts stay off.")
                 .setPositiveButton("Connect", (d, i) -> anki.launch(Anki.PERMISSION))
                 .setNegativeButton("Cancel", null).show();
@@ -214,17 +191,26 @@ public final class MainActivity extends Page {
     }
 
     private void chooseTrigger(boolean timer) {
-        new MaterialAlertDialogBuilder(this).setTitle(timer ? "Time between cards" : "Scrolls between cards")
-                .setSingleChoiceItems(timer ? Settings.TIMES : scrollOptions(),
-                        timer ? settings.timer() : settings.scroll(), (dialog, which) -> {
-                            if (which == 0 && (timer ? settings.scroll() : settings.timer()) == 0) {
-                                settings.setRunning(false);
-                                message("Reviews paused. Turn on a timer or scrolling to start.");
-                            }
-                            settings.prefs.edit().putInt(timer ? Settings.TIMER : Settings.SCROLL, which).apply();
-                            dialog.dismiss();
-                            render();
-                        }).setNegativeButton("Cancel", null).show();
+        MaterialAlertDialogBuilder dialogBuilder = new MaterialAlertDialogBuilder(this);
+        if (timer) dialogBuilder.setTitle("Time between cards");
+        else {
+            LinearLayout title = ui.column(20);
+            title.addView(ui.text("Scrolls between cards", 21, R.color.ink));
+            ui.add(title, ui.text("Some feeds, including Instagram Reels, may not report scrolls. "
+                    + "Set a timer as backup. Check reviews are on, cards are due and the app isn't excluded.",
+                    14, R.color.secondary_text), 8);
+            dialogBuilder.setCustomTitle(title);
+        }
+        dialogBuilder.setSingleChoiceItems(timer ? Settings.TIMES : scrollOptions(),
+                timer ? settings.timer() : settings.scroll(), (dialog, which) -> {
+                    if (which == 0 && (timer ? settings.scroll() : settings.timer()) == 0) {
+                        settings.setRunning(false);
+                        message("Reviews paused. Turn on a timer or scrolling to start.");
+                    }
+                    settings.prefs.edit().putInt(timer ? Settings.TIMER : Settings.SCROLL, which).apply();
+                    dialog.dismiss();
+                    render();
+                }).setNegativeButton("Cancel", null).show();
     }
 
     private boolean accessibilityEnabled() {
@@ -262,37 +248,6 @@ public final class MainActivity extends Page {
             startActivity(new Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS));
         } catch (ActivityNotFoundException e) {
             message("Open Accessibility in your device settings.");
-        }
-    }
-
-    private void pickFolder() {
-        try {
-            folder.launch(MediaFolder.initialLocation(settings.media()));
-        } catch (ActivityNotFoundException e) {
-            message("No folder picker available. Enable the Android Files app.");
-        }
-    }
-
-    private void mediaFolder() {
-        MaterialAlertDialogBuilder builder = new MaterialAlertDialogBuilder(this).setTitle("Link sounds and images")
-                .setMessage("Look for AnkiDroid/collection.media or choose another folder. Tap Use this folder "
-                        + "to grant read access once.\n\nIf Android hides a private folder, copy the files "
-                        + "to a folder in Documents and choose it instead.")
-                .setPositiveButton("Choose folder", (d, i) -> pickFolder())
-                .setNegativeButton("Cancel", null);
-        if (settings.media() != null) builder.setNeutralButton("Unlink", (d, i) -> {
-            release(Uri.parse(settings.media()));
-            settings.prefs.edit().remove(Settings.MEDIA).apply();
-            render();
-        });
-        builder.show();
-    }
-
-    private void release(Uri uri) {
-        try {
-            getContentResolver().releasePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
-        } catch (SecurityException e) {
-            message("Access to the previous folder was already lost.");
         }
     }
 }

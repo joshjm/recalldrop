@@ -1,12 +1,14 @@
 package io.github.joshjm.recalldrop;
 
 import android.content.ContentResolver;
+import android.content.Context;
+import android.content.UriPermission;
 import android.database.Cursor;
 import android.net.Uri;
 import android.provider.DocumentsContract;
 import android.provider.DocumentsContract.Document;
 
-import java.util.Collections;
+import java.io.File;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
@@ -17,11 +19,48 @@ final class MediaFolder {
             Document.COLUMN_DISPLAY_NAME, Document.COLUMN_DOCUMENT_ID, Document.COLUMN_MIME_TYPE
     };
 
-    static Uri initialLocation(String saved) {
-        if (saved == null) return DocumentsContract.buildDocumentUri(
-                EXTERNAL_STORAGE, "primary:AnkiDroid/collection.media");
-        Uri tree = Uri.parse(saved);
-        return DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree));
+    static Uri defaultLocation() {
+        return DocumentsContract.buildDocumentUri(EXTERNAL_STORAGE, "primary:AnkiDroid/collection.media");
+    }
+
+    record Folder(Uri tree, String id, String label) {}
+
+    static Folder resolve(ContentResolver resolver, Uri tree) {
+        boolean granted = false;
+        for (UriPermission permission : resolver.getPersistedUriPermissions()) {
+            if (permission.isReadPermission() && tree.equals(permission.getUri())) {
+                granted = true;
+                break;
+            }
+        }
+        if (!granted) throw new SecurityException("Folder access has expired. Choose the folder again.");
+        String id = DocumentsContract.getTreeDocumentId(tree);
+        Uri root = DocumentsContract.buildDocumentUriUsingTree(tree, id);
+        String label;
+        try (Cursor cursor = resolver.query(root, COLUMNS, null, null, null)) {
+            if (cursor == null || !cursor.moveToFirst() || !Document.MIME_TYPE_DIR.equals(cursor.getString(2))) {
+                throw new IllegalStateException("Cannot open this folder. Choose a different folder.");
+            }
+            label = cursor.getString(0);
+        }
+        if ("AnkiDroid".equalsIgnoreCase(label)) {
+            String child = collection(resolver, tree, id);
+            if (child != null) return new Folder(tree, child, label + "/collection.media");
+        }
+        return new Folder(tree, id, label);
+    }
+
+    private static String collection(ContentResolver resolver, Uri tree, String id) {
+        Uri children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, id);
+        try (Cursor cursor = resolver.query(children, COLUMNS, null, null, null)) {
+            if (cursor == null) throw new IllegalStateException("Cannot read the AnkiDroid folder.");
+            while (cursor.moveToNext()) {
+                if ("collection.media".equals(cursor.getString(0)) && Document.MIME_TYPE_DIR.equals(cursor.getString(2))) {
+                    return cursor.getString(1);
+                }
+            }
+        }
+        return null;
     }
 
     static boolean isFilename(String name) {
@@ -34,11 +73,42 @@ final class MediaFolder {
         return folder + (folder.endsWith(":") || folder.endsWith("/") ? "" : "/") + name;
     }
 
-    static Map<String, Uri> find(ContentResolver resolver, String saved, Set<String> names) {
-        if (saved == null || names.isEmpty()) return Collections.emptyMap();
-        Uri tree = Uri.parse(saved);
-        String folder = DocumentsContract.getTreeDocumentId(tree);
+    record Result(Map<String, Uri> files, String problem) {}
+
+    static Result find(Context context, String saved, Set<String> names) {
         Map<String, Uri> files = new HashMap<>();
+        String problem = null;
+        if (saved != null) {
+            ContentResolver resolver = context.getContentResolver();
+            try {
+                findLinked(resolver, resolve(resolver, Uri.parse(saved)), names, files);
+            } catch (SecurityException | IllegalArgumentException | IllegalStateException
+                     | UnsupportedOperationException | android.database.SQLException e) {
+                problem = "Cannot read the linked folder. Choose it again or copy media from a deck.";
+            }
+        }
+        if (!files.keySet().containsAll(names)) {
+            for (File batch : MediaCopies.batches(context.getNoBackupFilesDir())) {
+                for (String name : names) {
+                    if (files.containsKey(name) || !isFilename(name)) continue;
+                    File file = new File(batch, name);
+                    if (file.isFile()) files.put(name, Uri.fromFile(file));
+                }
+                if (files.keySet().containsAll(names)) break;
+            }
+        }
+        for (String name : names) {
+            if (!files.containsKey(name)) {
+                if (problem == null) problem = "Missing file: " + name;
+                return new Result(files, problem);
+            }
+        }
+        return new Result(files, null);
+    }
+
+    private static void findLinked(ContentResolver resolver, Folder linked, Set<String> names, Map<String, Uri> files) {
+        Uri tree = linked.tree();
+        String folder = linked.id();
         // Android's external storage provider uses volume:path IDs. Other providers' IDs are opaque.
         if (EXTERNAL_STORAGE.equals(tree.getAuthority()) && folder.indexOf(':') > 0) {
             for (String name : names) {
@@ -61,7 +131,7 @@ final class MediaFolder {
                     }
                 }
             }
-            return files;
+            return;
         }
 
         Uri children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, folder);
@@ -75,6 +145,5 @@ final class MediaFolder {
                 }
             }
         }
-        return files;
     }
 }

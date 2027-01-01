@@ -48,13 +48,13 @@ public final class DropService extends AccessibilityService {
     private String foreground;
     private Pane pane = Pane.NONE;
     private Review review;
-    private long lastScroll;
-    private int scrolls;
+    private final ScrollCounter scrolls = new ScrollCounter();
     private int generation;
     private boolean loading;
     private boolean connected;
     private boolean timerArmed;
-    private final Runnable afterScroll = this::trigger;
+    private final Runnable afterScroll = this::dispatchScroll;
+    private final Runnable timer = this::trigger;
 
     @Override protected void onServiceConnected() {
         if (connected) return;
@@ -114,7 +114,7 @@ public final class DropService extends AccessibilityService {
             }
             if (!systemPane && !Objects.equals(app, foreground)) {
                 // Opening a list can emit layout scrolls before the user touches it.
-                lastScroll = SystemClock.elapsedRealtime();
+                scrolls.reset(SystemClock.elapsedRealtime());
                 handler.removeCallbacks(afterScroll);
                 foreground = app;
             }
@@ -123,34 +123,36 @@ public final class DropService extends AccessibilityService {
         } else if (event.getEventType() == AccessibilityEvent.TYPE_VIEW_SCROLLED
                 && settings.scroll() != 0 && app != null && app.equals(foreground)
                 && review == null && !loading && allowed()) {
-            long now = SystemClock.elapsedRealtime();
-            if (now - lastScroll >= 800) scrolls++;
-            lastScroll = now;
-            if (scrolls >= Settings.SCROLLS[settings.scroll()]) {
-                // Let the gesture finish before showing a touchable window.
-                handler.removeCallbacks(afterScroll);
-                handler.postDelayed(afterScroll, 350);
+            if (scrolls.accept(SystemClock.elapsedRealtime(), Settings.SCROLLS[settings.scroll()])) {
+                dispatchScroll();
             }
         }
     }
 
+    private void dispatchScroll() {
+        long delay = scrolls.delay(SystemClock.elapsedRealtime());
+        if (delay > 0) handler.postDelayed(afterScroll, delay);
+        else trigger();
+    }
+
     private void schedule() {
-        handler.removeCallbacksAndMessages(null);
+        handler.removeCallbacks(timer);
         timerArmed = false;
         int seconds = Settings.SECONDS[settings.timer()];
         // PHONE_STATE can report idle before audio returns to normal. Arm the
         // timer now; trigger() still checks calls and lock state before showing.
         if (seconds > 0 && eligibleApp()) {
             timerArmed = true;
-            handler.postDelayed(this::trigger, seconds * 1000L);
+            handler.postDelayed(timer, seconds * 1000L);
         }
     }
 
     private void reset() {
+        handler.removeCallbacks(afterScroll);
         if (!connected || !settings.running()) foreground = null;
         generation++;
         loading = false;
-        scrolls = 0;
+        scrolls.reset(SystemClock.elapsedRealtime());
         if (review != null) review.dismiss();
         schedule();
     }
@@ -158,7 +160,7 @@ public final class DropService extends AccessibilityService {
     private void trigger() {
         timerArmed = false;
         handler.removeCallbacksAndMessages(null);
-        scrolls = 0;
+        scrolls.reset(SystemClock.elapsedRealtime());
         if (!allowed() || review != null || loading) {
             schedule();
             return;
@@ -176,7 +178,7 @@ public final class DropService extends AccessibilityService {
             Context theme = new ContextThemeWrapper(this, R.style.Theme_RecallDrop);
             review = new Review(theme, card, true, () -> {
                 review = null;
-                lastScroll = SystemClock.elapsedRealtime();
+                scrolls.reset(SystemClock.elapsedRealtime());
                 schedule();
             }, this::error);
             try {
