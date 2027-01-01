@@ -94,5 +94,7 @@ must be signed separately. Keep signing keys out of the repository.
 For a device check, try the sample deck, import a two-sided audio card, and
 review a due card from AnkiDroid. Test timer and scrolling separately, then
 exclude the foreground app, lock the screen, and interrupt playback with an
-incoming call. Verify **Skip** leaves the card due and **Good** advances the
-queue.
+incoming call. With the timer set to 15 seconds, stay on the same screen
+after hanging up or unlocking. A fresh card should appear after the interval,
+but not if you switched to an excluded app during the call. Verify **Skip**
+leaves the card due and **Good** advances the queue.

@@ -16,10 +16,12 @@ import android.view.accessibility.AccessibilityEvent;
 import android.widget.Toast;
 
 import androidx.core.content.ContextCompat;
+import androidx.core.view.accessibility.AccessibilityEventCompat;
 
 import java.util.Objects;
 
 public final class DropService extends AccessibilityService {
+    private static final String SYSTEM_UI = "com.android.systemui";
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final SharedPreferences.OnSharedPreferenceChangeListener changes = (prefs, key) -> reset();
     private final BroadcastReceiver interruptions = new BroadcastReceiver() {
@@ -30,6 +32,7 @@ public final class DropService extends AccessibilityService {
     };
     private Settings settings;
     private String foreground;
+    private boolean systemPaneVisible;
     private Review review;
     private long lastScroll;
     private int scrolls;
@@ -51,12 +54,16 @@ public final class DropService extends AccessibilityService {
         reset();
     }
 
-    private boolean allowed() {
-        return connected && settings.running() && foreground != null
-                && !foreground.equals(getPackageName()) && !foreground.equals("com.android.systemui")
+    private boolean eligibleApp() {
+        return connected && settings.running() && foreground != null && !systemPaneVisible
+                && !foreground.equals(getPackageName()) && !foreground.equals(SYSTEM_UI)
                 && !foreground.equals("android") && !foreground.endsWith(".permissioncontroller")
                 && !settings.excluded().contains(foreground)
-                && !settings.needsPhoneAccess() && !settings.interrupted();
+                && !settings.needsPhoneAccess();
+    }
+
+    private boolean allowed() {
+        return eligibleApp() && !settings.interrupted();
     }
 
     @Override public void onAccessibilityEvent(AccessibilityEvent event) {
@@ -64,7 +71,11 @@ public final class DropService extends AccessibilityService {
         String app = event.getPackageName() == null ? null : event.getPackageName().toString();
         if (event.getEventType() == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
             if (review != null && getPackageName().equals(app)) return;
-            if (!Objects.equals(app, foreground)) {
+            // A call banner or a departing lock-screen pane is not an app switch.
+            boolean systemPane = SYSTEM_UI.equals(app) && !event.isFullScreen();
+            systemPaneVisible = systemPane && (event.getContentChangeTypes()
+                    & AccessibilityEventCompat.CONTENT_CHANGE_TYPE_PANE_DISAPPEARED) == 0;
+            if (!systemPane && !Objects.equals(app, foreground)) {
                 // Opening a list can emit layout scrolls before the user touches it.
                 lastScroll = SystemClock.elapsedRealtime();
                 handler.removeCallbacks(afterScroll);
@@ -90,7 +101,9 @@ public final class DropService extends AccessibilityService {
         handler.removeCallbacksAndMessages(null);
         timerArmed = false;
         int seconds = Settings.SECONDS[settings.timer()];
-        if (seconds > 0 && allowed()) {
+        // PHONE_STATE can report idle before audio returns to normal. Arm the
+        // timer now; trigger() still checks calls and lock state before showing.
+        if (seconds > 0 && eligibleApp()) {
             timerArmed = true;
             handler.postDelayed(this::trigger, seconds * 1000L);
         }
