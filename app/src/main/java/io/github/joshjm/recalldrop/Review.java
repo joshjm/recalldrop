@@ -3,6 +3,7 @@ package io.github.joshjm.recalldrop;
 import android.app.Dialog;
 import android.content.Context;
 import android.content.Intent;
+import android.content.res.ColorStateList;
 import android.content.res.Configuration;
 import android.graphics.Color;
 import android.graphics.drawable.ColorDrawable;
@@ -10,14 +11,21 @@ import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
+import android.text.SpannableString;
+import android.text.Spanned;
+import android.text.TextUtils;
+import android.text.style.RelativeSizeSpan;
 import android.view.Gravity;
 import android.view.View;
 import android.view.Window;
 import android.view.WindowManager;
 import android.webkit.WebView;
+import android.widget.ImageButton;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
+
+import com.google.android.material.button.MaterialButton;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -28,6 +36,9 @@ import java.util.Set;
 import java.util.function.Consumer;
 
 final class Review {
+    private static final int[] GRADE_TEXT = {R.color.again, R.color.hard, R.color.good, R.color.easy};
+    private static final int[] GRADE_FILL = {R.color.again_background, R.color.hard_background,
+            R.color.good_background, R.color.easy_background};
     private final Ui ui;
     private final Dialog dialog;
     private final Card card;
@@ -38,7 +49,8 @@ final class Review {
     private final LinearLayout media;
     private final LinearLayout actions;
     private final LinearLayout sheet;
-    private final boolean wide;
+    private final ImageButton replay;
+    private final int width;
     private CardWebView web;
     private int generation;
     private final TextView audioStatus;
@@ -61,19 +73,32 @@ final class Review {
         window.setGravity(Gravity.CENTER);
         dialog.setCanceledOnTouchOutside(true);
 
-        Configuration configuration = context.getResources().getConfiguration();
-        wide = configuration.screenHeightDp < 520 && configuration.screenWidthDp >= 560;
-        sheet = ui.column(wide ? 12 : 20);
-        ui.round(sheet, R.color.surface, 26);
+        width = Math.min(context.getResources().getDisplayMetrics().widthPixels - ui.dp(20), ui.dp(640));
+        sheet = ui.column(0);
+        sheet.setPadding(ui.dp(10), 0, ui.dp(10), ui.dp(10));
+        ui.round(sheet, R.color.reviewer, 18);
         LinearLayout header = ui.row();
-        ui.share(header, ui.heading(Card.SOURCES[settings.source()]));
-        if (overlay) header.addView(ui.button("Pause", false, () -> {
+        TextView source = ui.text(Card.SOURCES[settings.source()], 15, R.color.secondary_text);
+        source.setPaddingRelative(ui.dp(6), 0, 0, 0);
+        source.setMaxLines(1);
+        source.setEllipsize(TextUtils.TruncateAt.END);
+        ui.share(header, source);
+        replay = new ImageButton(context, null, android.R.attr.borderlessButtonStyle);
+        replay.setImageResource(R.drawable.replay);
+        replay.setContentDescription("Replay");
+        replay.setTooltipText("Replay");
+        header.addView(replay, ui.dp(48), ui.dp(48));
+        header.addView(headerAction("Skip", this::dismiss));
+        if (overlay) header.addView(headerAction("Pause", () -> {
             settings.setRunning(false);
             dismiss();
         }));
         sheet.addView(header);
         scroll = new ScrollView(context);
-        content = ui.column(0);
+        scroll.setBackgroundResource(R.color.card_background);
+        content = ui.column(16);
+        content.setGravity(Gravity.CENTER);
+        content.setMinimumHeight(ui.dp(128));
         scroll.addView(content);
         sheet.addView(scroll, new LinearLayout.LayoutParams(-1, -2, 1));
         media = ui.column(0);
@@ -85,7 +110,7 @@ final class Review {
             audioStatus.setVisibility(message.isEmpty() ? View.GONE : View.VISIBLE);
         });
         actions = ui.column(0);
-        ui.add(sheet, actions, 12);
+        ui.add(sheet, actions, 10);
         dialog.setContentView(sheet);
         dialog.setOnDismissListener(d -> {
             handler.removeCallbacksAndMessages(null);
@@ -95,9 +120,18 @@ final class Review {
         });
     }
 
+    private MaterialButton headerAction(String label, Runnable action) {
+        MaterialButton button = ui.button(label, false, action);
+        button.setStrokeWidth(0);
+        button.setMinWidth(ui.dp(48));
+        button.setMinHeight(ui.dp(48));
+        button.setPaddingRelative(ui.dp(10), 0, ui.dp(10), 0);
+        button.setTextColor(ui.context.getColor(R.color.primary));
+        return button;
+    }
+
     void show() {
-        int width = ui.context.getResources().getDisplayMetrics().widthPixels;
-        dialog.getWindow().setLayout(Math.min(width - ui.dp(32), ui.dp(wide ? 600 : 420)), -2);
+        dialog.getWindow().setLayout(width, -2);
         dialog.show();
         render(false);
         monitor();
@@ -122,6 +156,8 @@ final class Review {
         audio.stop();
         content.removeAllViews();
         media.removeAllViews();
+        replay.setVisibility(View.GONE);
+        replay.setOnClickListener(null);
         actions.removeAllViews();
         String raw = answer ? card.back() : card.front();
         if (card.ordinal() >= 0) {
@@ -147,13 +183,15 @@ final class Review {
             if (!question.isEmpty()) {
                 TextView reminder = ui.text(question, 16, R.color.secondary_text);
                 reminder.setMaxLines(2);
-                reminder.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                reminder.setEllipsize(TextUtils.TruncateAt.END);
+                reminder.setGravity(Gravity.CENTER);
                 ui.add(content, reminder, 12);
             }
-            ui.add(content, ui.heading("Answer"), 18);
+            ui.divider(content);
         }
         TextView prompt = ui.text(face.text().isEmpty() ? (face.sounds().isEmpty()
-                ? "No text on this side" : "Listen to the audio") : face.text(), 24, R.color.ink);
+                ? "No text on this side" : "Listen to the audio") : face.text(), 23, R.color.card_text);
+        prompt.setGravity(Gravity.CENTER);
         prompt.setTextIsSelectable(true);
         ui.add(content, prompt, 12);
         if (answer) prompt.announceForAccessibility("Answer: " + prompt.getText());
@@ -187,7 +225,7 @@ final class Review {
             }
             scroll.setVisibility(View.GONE);
             web = new CardWebView(ui.context);
-            web.setMinimumHeight(ui.dp(80));
+            web.setMinimumHeight(ui.dp(112));
             sheet.addView(web, 1, new LinearLayout.LayoutParams(-1, ui.dp(150), 1));
             web.show(html, files, () -> {
                 if (request == generation && dialog.isShowing()) linkMedia("Cannot display an image. Check the file and folder.");
@@ -196,29 +234,57 @@ final class Review {
         List<String> available = new ArrayList<>(sounds);
         available.retainAll(files.keySet());
         if (!available.isEmpty()) {
-            ui.add(media, ui.button("Replay", false, () -> audio.play(available, files)), 8);
+            replay.setOnClickListener(v -> audio.play(available, files));
+            replay.setVisibility(View.VISIBLE);
             audioStatus.setVisibility(View.GONE);
             ui.add(media, audioStatus, 4);
             if (settings.autoplay()) audio.play(available, files);
         }
         if (problem != null) linkMedia(problem);
-        if (answer) {
-            int columns = wide ? 4 : 2;
-            for (int i = 0; i < 4; i += columns) {
-                LinearLayout row = ui.row();
-                for (int j = i; j < i + columns; j++) {
-                    int ease = j + 1;
-                    ui.share(row, ui.button(Card.GRADES[j], ease == 3, () -> submit(ease)));
-                }
-                if (wide) ui.share(row, ui.button("Skip", false, this::dismiss));
-                actions.addView(row);
-            }
-            if (!wide) actions.addView(ui.button("Skip", false, this::dismiss));
-        } else {
+        if (answer) showGrades();
+        else actions.addView(reviewButton("Show answer", R.color.ink, R.color.reveal, () -> render(true)));
+    }
+
+    private MaterialButton reviewButton(String label, int text, int background, Runnable action) {
+        MaterialButton button = ui.button(label, true, action);
+        button.setCornerRadius(ui.dp(8));
+        button.setBackgroundTintList(ColorStateList.valueOf(ui.context.getColor(background)));
+        button.setTextColor(ui.context.getColor(text));
+        button.setStateListAnimator(null);
+        button.setElevation(0);
+        button.setInsetTop(0);
+        button.setInsetBottom(0);
+        button.setMinWidth(0);
+        button.setMinimumWidth(0);
+        button.setMinHeight(ui.dp(60));
+        button.setPadding(ui.dp(4), ui.dp(7), ui.dp(4), ui.dp(7));
+        button.setTextSize(15);
+        button.setLetterSpacing(0);
+        return button;
+    }
+
+    private void showGrades() {
+        MaterialButton[] buttons = new MaterialButton[Card.GRADES.length];
+        int widest = ui.dp(48);
+        for (int i = 0; i < buttons.length; i++) {
+            int ease = i + 1;
+            String interval = card.nextReview(ease);
+            String label = Card.GRADES[i];
+            MaterialButton button = reviewButton(label, GRADE_TEXT[i], GRADE_FILL[i], () -> submit(ease));
+            SpannableString lines = new SpannableString(interval + "\n" + label);
+            lines.setSpan(new RelativeSizeSpan(0.88f), 0, interval.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            button.setText(lines);
+            button.setContentDescription(label + ", " + interval);
+            button.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED);
+            widest = Math.max(widest, button.getMeasuredWidth());
+            buttons[i] = button;
+        }
+        int available = width - sheet.getPaddingLeft() - sheet.getPaddingRight();
+        int columns = widest * 4 + ui.dp(24) <= available ? 4 : 2;
+        for (int i = 0; i < buttons.length; i += columns) {
             LinearLayout row = ui.row();
-            row.addView(ui.button("Skip", false, this::dismiss));
-            ui.share(row, ui.button("Show answer", true, () -> render(true)));
-            actions.addView(row);
+            for (int j = i; j < i + columns; j++) ui.share(row, buttons[j]);
+            ui.add(actions, row, i == 0 ? 0 : 8);
         }
     }
 
@@ -226,7 +292,7 @@ final class Review {
         if (media.findViewWithTag(MainActivity.LINK_MEDIA) != null) return;
         TextView hint = ui.text(reason, 14, R.color.secondary_text);
         hint.setMaxLines(2);
-        hint.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        hint.setEllipsize(TextUtils.TruncateAt.END);
         hint.setTag(MainActivity.LINK_MEDIA);
         ui.add(media, hint, 8);
         ui.add(media, ui.button("Choose media folder", false, () -> {

@@ -1,13 +1,14 @@
 package io.github.joshjm.recalldrop;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-record Card(long id, int ordinal, String front, String back, int interval, String css) {
+record Card(long id, int ordinal, String front, String back, int interval, String css, List<String> reviewTimes) {
     Card(long id, int ordinal, String front, String back, int interval) {
-        this(id, ordinal, front, back, interval, "");
+        this(id, ordinal, front, back, interval, "", Collections.emptyList());
     }
 
     static final int SAMPLE = 0, PERSONAL = 1, ANKI = 2;
@@ -51,6 +52,15 @@ record Card(long id, int ordinal, String front, String back, int interval, Strin
             default -> throw new IllegalArgumentException("Unknown rating");
         };
         return Math.min(minutes, 365 * DAY);
+    }
+
+    String nextReview(int ease) {
+        if (ordinal >= 0) return reviewTimes.get(ease - 1);
+        int minutes = nextMinutes(ease);
+        if (minutes % DAY == 0) return minutes / DAY + "d";
+        if (minutes % 60 == 0) return minutes / 60 + "h";
+        if (minutes < 60) return minutes + "m";
+        return minutes / 60 + "h " + minutes % 60 + "m";
     }
 
     static List<String[]> parse(String input) {

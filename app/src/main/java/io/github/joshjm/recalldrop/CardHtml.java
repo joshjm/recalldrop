@@ -53,7 +53,7 @@ record CardHtml(String html, List<String> sounds, Map<String, String> images) {
             image.attr("src", handle);
         }
         String theme = night ? " nightMode night_mode" : "";
-        String colors = night ? "color:#e0ece7;background:#202c29" : "color:#162422;background:#fff";
+        String colors = night ? "color:#fff;background:#000" : "color:#000;background:#fff";
         String body = clean.body().html();
         if (clean.body().text().isEmpty() && images.isEmpty()) {
             body = sounds.isEmpty() ? "No displayable content. Open this card in AnkiDroid." : "Listen to the audio";
@@ -62,8 +62,9 @@ record CardHtml(String html, List<String> sounds, Map<String, String> images) {
                 + "<meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
                 + "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'; "
                 + "img-src rd-image:; base-uri 'none'; form-action 'none'\">"
-                + "<style>body{margin:0;padding:8px 4px;font:20px sans-serif;text-align:center;" + colors + "}"
-                + "#qa{overflow-wrap:anywhere}img{height:auto}rt{font-size:50%}\n"
+                + "<style>body{margin:0;padding:12px 8px;font:20px sans-serif;text-align:center;" + colors + "}"
+                + "#qa{overflow-wrap:anywhere}img{height:auto}rt{font-size:50%}"
+                + ":where(.cloze){color:" + (night ? "#5586cd" : "#175ca9") + ";font-weight:bold}\n"
                 + styles.toString().replace("<", "\\3c ") + "\n</style>"
                 + "<style>img,table{max-width:100%!important}pre{white-space:pre-wrap}</style></head>"
                 + "<body class=\"card card" + (ordinal + 1) + theme + "\"><div id=\"qa\">" + body

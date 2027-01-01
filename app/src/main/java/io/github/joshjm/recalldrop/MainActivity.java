@@ -79,7 +79,7 @@ public final class MainActivity extends Page {
         body.removeAllViews();
         int source = settings.source();
         LinearLayout summary = ui.column(20);
-        ui.round(summary, R.color.tonal, 24);
+        ui.round(summary, R.color.tonal, 16);
         TextView count = ui.text("Checking deck…", 30, R.color.on_tonal);
         TextView detail = ui.text(Card.SOURCES[source], 16, R.color.on_tonal);
         summary.addView(count);

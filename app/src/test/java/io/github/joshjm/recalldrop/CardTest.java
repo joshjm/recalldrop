@@ -88,4 +88,18 @@ public class CardTest {
         assertTrue(next.nextMinutes(4) > next.nextMinutes(3));
         assertEquals(1, next.nextMinutes(1));
     }
+
+    @Test public void localReviewTimesKeepPartialHoursAndUseTheSchedulerCap() {
+        Card learning = new Card(1, -1, "q", "a", 1440);
+        assertEquals("28h 48m", learning.nextReview(2));
+        assertEquals("2d", learning.nextReview(3));
+        Card mature = new Card(1, -1, "q", "a", 180 * 1440);
+        assertEquals("365d", mature.nextReview(4));
+    }
+
+    @Test public void ankiIntervalsStayInProviderOrderInsteadOfUsingLocalEstimates() {
+        List<String> times = List.of("<1m", "6m", "10m", "3.5mo");
+        Card anki = new Card(2, 0, "q", "a", 0, "", times);
+        for (int ease = 1; ease <= 4; ease++) assertEquals(times.get(ease - 1), anki.nextReview(ease));
+    }
 }

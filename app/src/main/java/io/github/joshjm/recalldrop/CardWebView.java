@@ -21,7 +21,7 @@ import java.util.Map;
 final class CardWebView extends WebView {
     CardWebView(Context context) {
         super(context);
-        setBackgroundColor(context.getColor(R.color.surface));
+        setBackgroundColor(context.getColor(R.color.card_background));
         setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
         setLongClickable(false);
         setOnLongClickListener(v -> true);

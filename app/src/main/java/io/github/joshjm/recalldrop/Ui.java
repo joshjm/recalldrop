@@ -78,6 +78,7 @@ final class Ui {
                 : com.google.android.material.R.attr.materialButtonOutlinedStyle;
         MaterialButton button = new MaterialButton(context, null, style);
         button.setText(label);
+        button.setCornerRadius(dp(12));
         button.setMinHeight(dp(52));
         button.setMinimumHeight(dp(52));
         button.setPaddingRelative(dp(12), dp(8), dp(12), dp(8));

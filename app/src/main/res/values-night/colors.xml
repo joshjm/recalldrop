@@ -1,13 +1,25 @@
 <resources>
-    <color name="ink">#E0ECE7</color>
-    <color name="secondary_text">#B4C7C1</color>
-    <color name="page">#101816</color>
-    <color name="surface">#202C29</color>
-    <color name="primary">#85DBC7</color>
-    <color name="on_primary">#00382F</color>
-    <color name="tonal">#16473D</color>
-    <color name="on_tonal">#C5F7E9</color>
-    <color name="line">#374943</color>
-    <color name="error">#FFB4A9</color>
+    <color name="ink">#F1F3F6</color>
+    <color name="secondary_text">#B5BCC6</color>
+    <color name="page">#101114</color>
+    <color name="surface">#1B1C20</color>
+    <color name="primary">#9EC7FF</color>
+    <color name="on_primary">#002E61</color>
+    <color name="tonal">#1A304C</color>
+    <color name="on_tonal">#DEECFF</color>
+    <color name="line">#33383E</color>
+    <color name="error">#EF9A9A</color>
+    <color name="reviewer">#0C0C0C</color>
+    <color name="card_background">#000000</color>
+    <color name="card_text">#FFFFFF</color>
+    <color name="reveal">#27282B</color>
+    <color name="again">#EF9A9A</color>
+    <color name="again_background">#170E0E</color>
+    <color name="hard">#FFCC80</color>
+    <color name="hard_background">#19120C</color>
+    <color name="good">#C5E1A5</color>
+    <color name="good_background">#0E1310</color>
+    <color name="easy">#80D8FF</color>
+    <color name="easy_background">#0C1317</color>
     <bool name="light_bars">false</bool>
 </resources>
