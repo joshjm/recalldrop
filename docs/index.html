@@ -3,22 +3,29 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Watch RecallDrop · Flashcards as you scroll</title>
-  <meta name="description" content="See how RecallDrop brings one flashcard at a time to your Android screen. Watch the 20-second reel or follow the 42-second walkthrough.">
-  <meta property="og:title" content="RecallDrop · Flashcards as you scroll">
+  <title>RecallDrop · Japanese as you scroll</title>
+  <meta name="description" content="Review Japanese from AnkiDroid without switching apps. Watch the 42-second walkthrough or 20-second reel, then try the Japanese by Rail mini-deck.">
+  <meta property="og:title" content="RecallDrop · Japanese as you scroll">
+  <meta property="og:description" content="Read kanji, reveal furigana and replay Japanese audio on Android. Try the free Japanese by Rail deck for AnkiDroid.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://joshjm.github.io/recalldrop/">
   <meta property="og:image" content="https://joshjm.github.io/recalldrop/social.png">
-  <meta property="og:image:alt" content="A RecallDrop flashcard over a travel article on Android.">
-  <meta name="theme-color" content="#f7faf8">
+  <meta property="og:image:width" content="1280">
+  <meta property="og:image:height" content="640">
+  <meta property="og:image:alt" content="RecallDrop reveals えき above 駅, meaning station, with four review intervals over a Japanese story.">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="theme-color" content="#0D1C36">
   <link rel="icon" href="icon.png" type="image/png">
   <style>
     * { box-sizing: border-box }
+    :root { --navy: #0D1C36; --blue: #175CA9; --muted: #475974 }
     body {
       margin: 0 auto;
       padding: 0 clamp(1rem, 5vw, 4rem);
       max-width: 78rem;
       font: 1rem/1.5 system-ui, sans-serif;
-      color: #162422;
-      background: #f7faf8;
+      color: var(--navy);
+      background: #f8faff;
     }
     header, footer, .brand, figcaption {
       display: flex;
@@ -27,31 +34,31 @@
       gap: .75rem;
     }
     header, footer { padding: 1.25rem 0; flex-wrap: wrap }
-    header { border-bottom: 1px solid #cadbd5 }
+    header { border-bottom: 1px solid #d5dfef }
     .brand { font-size: 1.25rem; font-weight: 700; letter-spacing: -.03em }
-    a { color: #006a5d; text-underline-offset: .18em }
-    a:hover { color: #073c32 }
-    :focus-visible { outline: 3px solid #006a5d; outline-offset: 4px }
+    a { color: var(--blue); text-underline-offset: .18em }
+    a:hover { color: var(--navy) }
+    :focus-visible { outline: 3px solid var(--blue); outline-offset: 4px }
     .install {
       padding: .75rem 1.15rem;
       font-weight: 650;
       text-decoration: none;
-      background: #006a5d;
+      background: var(--blue);
       color: white;
-      border-radius: 2rem;
+      border-radius: .75rem;
     }
-    .install:hover { color: white; background: #073c32 }
+    .install:hover { color: white; background: var(--navy) }
     h1 {
       margin: clamp(2rem, 5vw, 3.5rem) 0 .65rem;
       font-size: clamp(2.3rem, 5vw, 4rem);
       letter-spacing: -.04em;
       line-height: 1.06;
-      color: #073c32;
       text-wrap: balance;
     }
-    p { margin: 0; color: #475956 }
-    main > p { font-size: 1.125rem; max-width: 60ch }
-    section {
+    h1 span { color: var(--blue) }
+    p { margin: 0; color: var(--muted) }
+    main > p { font-size: 1.125rem; max-width: 66ch }
+    .videos {
       display: grid;
       grid-template-columns: minmax(0, 256fr) minmax(0, 81fr);
       gap: clamp(1.25rem, 3vw, 2.5rem);
@@ -63,17 +70,41 @@
       width: 100%;
       height: auto;
       aspect-ratio: 16 / 9;
-      background: #073c32;
+      background: var(--navy);
       border-radius: 1rem;
     }
     .reel video { aspect-ratio: 9 / 16 }
     figcaption { margin-top: .75rem; flex-wrap: wrap; gap: .25rem .6rem }
     figcaption strong { font-weight: 650 }
-    figcaption span { color: #475956; font-variant-numeric: tabular-nums }
-    footer { border-top: 1px solid #cadbd5; font-size: .95rem }
+    figcaption span { color: var(--muted); font-variant-numeric: tabular-nums }
+    .deck {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      align-items: center;
+      gap: 1.5rem;
+      padding: clamp(1.25rem, 4vw, 2.5rem);
+      background: var(--navy);
+      color: white;
+      border-radius: 1rem;
+    }
+    h2 { margin: 0 0 .6rem; font-size: clamp(1.45rem, 3vw, 2rem); line-height: 1.2 }
+    .deck p { color: #dceaff; max-width: 56ch }
+    .deck a { display: inline-block; padding-top: 1rem; color: #acd4ff; font-weight: 650 }
+    .deck a:hover { color: white }
+    .deck a:focus-visible { outline-color: #acd4ff }
+    .words { display: flex; gap: 1rem; align-items: center; justify-content: center }
+    .words::before { content: ""; width: clamp(2rem, 6vw, 5rem); height: 3px; background: #5586cd }
+    .words span { display: grid; justify-items: center; text-align: center; color: #acd4ff }
+    .words span:first-child { order: -1 }
+    ruby { color: white; font-size: 2.25rem; font-weight: 600; line-height: 1.35 }
+    rt { font-size: .9rem }
+    .ratings { margin: 1rem 0 2rem; font-size: 1rem }
+    footer { border-top: 1px solid #d5dfef; font-size: .95rem; margin-top: 2rem }
+    .credit { width: 100%; font-size: .875rem }
     @media (max-width: 44rem) {
-      section { grid-template-columns: 1fr; gap: 2rem }
+      .videos, .deck { grid-template-columns: 1fr; gap: 2rem }
       .reel { width: min(100%, 19rem); justify-self: center }
+      .words { grid-row: 1 }
       header, footer { padding: 1rem 0 }
       .brand { gap: .5rem; font-size: 1.1rem }
       .install { padding-inline: .9rem; font-size: .94rem }
@@ -86,28 +117,48 @@
     <a class="install" href="https://github.com/joshjm/recalldrop/releases/latest">Download APK</a>
   </header>
   <main>
-    <h1>Flashcards as you scroll.</h1>
-    <p>See how to review a card without leaving your app, replay a sound and choose when the next question appears.</p>
-    <section aria-label="RecallDrop videos">
+    <h1>Japanese <span>as you scroll.</span></h1>
+    <p>Can you read <span lang="ja">駅で会いましょう。</span> Watch RecallDrop reveal the furigana and meaning
+      of a word from AnkiDroid without leaving the app you're using.</p>
+    <section class="videos" aria-label="Japanese flashcard videos">
       <figure>
-        <video controls playsinline preload="none" poster="social.png" width="1920" height="1080"
-               src="RecallDrop-demo.mp4" aria-label="RecallDrop setup and review walkthrough">
-          <a href="RecallDrop-demo.mp4">Download the walkthrough</a>
+        <video id="walkthrough" controls playsinline preload="none" poster="social.png" width="1920" height="1080"
+               src="RecallDrop-demo.mp4" aria-label="Set up Japanese by Rail and review 駅 and 電車 with audio">
+          <a href="RecallDrop-demo.mp4">Download the Japanese walkthrough</a>
         </video>
-        <figcaption><strong>Setup and review walkthrough</strong><span>0:42</span></figcaption>
+        <figcaption><strong><a href="RecallDrop-demo.mp4">Japanese by Rail walkthrough</a></strong><span>0:42</span></figcaption>
       </figure>
       <figure class="reel">
-        <video controls playsinline preload="metadata" width="1080" height="1920"
-               src="RecallDrop-reel.mp4" aria-label="RecallDrop portrait reel">
-          <a href="RecallDrop-reel.mp4">Download the reel</a>
+        <video id="reel" controls playsinline preload="none" poster="reel-poster.png" width="1080" height="1920"
+               src="RecallDrop-reel.mp4" aria-label="Portrait reel showing Japanese kanji, readings and review buttons">
+          <a href="RecallDrop-reel.mp4">Download the kanji reel</a>
         </video>
-        <figcaption><strong>Quick look</strong><span>0:20</span></figcaption>
+        <figcaption><strong><a href="RecallDrop-reel.mp4">Kanji in action</a></strong><span>0:20</span></figcaption>
       </figure>
+    </section>
+    <p class="ratings">Scroll through a long answer without losing the controls. The four color-coded buttons
+      show AnkiDroid's next review time for each rating: Again, Hard, Good or Easy.</p>
+    <section class="deck" aria-labelledby="deck-title">
+      <div>
+        <h2 id="deck-title">Try Japanese by Rail</h2>
+        <p>Import this optional five-word deck in AnkiDroid using <strong>Import → Deck package</strong>.
+          Open Japanese by Rail, then choose <strong>Review source → AnkiDroid</strong> in RecallDrop.
+          Link your media folder and tap the speaker to replay the Japanese audio.</p>
+        <a href="https://github.com/joshjm/recalldrop/releases/download/v1.2.0/Japanese-by-Rail.apkg">Download the mini-deck (.apkg)</a>
+      </div>
+      <div class="words">
+        <span><ruby lang="ja">駅<rt>えき</rt></ruby>station</span>
+        <span><ruby lang="ja">電車<rt>でんしゃ</rt></ruby>train</span>
+      </div>
     </section>
   </main>
   <footer>
     <p>Free and offline · Android 8.1 or later</p>
     <a href="https://github.com/joshjm/recalldrop">Source and setup guide on GitHub</a>
+    <p class="credit">Japanese audio for both videos and the Japanese by Rail mini-deck was synthesized,
+      trimmed and mixed using HTS Voice “Mei” by the
+      <a href="https://www.mmdagent.jp/">MMDAgent Project Team, Nagoya Institute of Technology</a> (2009–2013),
+      <a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>.</p>
   </footer>
 </body>
 </html>

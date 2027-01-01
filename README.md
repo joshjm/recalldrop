@@ -1,42 +1,63 @@
 # RecallDrop
 
-Review a flashcard without leaving the app you're using. Choose a timer or a
-scroll count, then answer one card at a time from your own deck or AnkiDroid.
-Free and offline on Android 8.1+, with no ads or accounts.
+**Japanese as you scroll.** Review a word from your AnkiDroid deck without
+leaving the app you're using. Read the sentence, listen to the pronunciation
+and reveal the furigana and meaning. Free and offline on Android 8.1+, with
+no ads or accounts.
 
 **[Download the latest APK](https://github.com/joshjm/recalldrop/releases/latest)** ·
-[Watch both videos](https://joshjm.github.io/recalldrop/) ·
-[Set up reviews](#get-started)
+[Watch the videos](https://joshjm.github.io/recalldrop/) ·
+[Try Japanese by Rail](#try-japanese-by-rail)
 
 <a href="https://joshjm.github.io/recalldrop/">
   <picture>
     <source media="(prefers-reduced-motion: reduce)" srcset="docs/social.png">
-    <img src="docs/preview.gif" width="1024" alt="Watch RecallDrop show a Spanish flashcard while scrolling through a travel article.">
+    <img src="docs/preview.gif" width="1000" alt="Watch RecallDrop show 駅 over a Japanese story, then reveal the reading えき and the meaning station.">
   </picture>
 </a>
 
-## See it in action
+## Try Japanese by Rail
 
-- [20-second portrait reel](https://joshjm.github.io/recalldrop/RecallDrop-reel.mp4) — See a question appear as you scroll, reveal the answer and try an audio card.
-- [42-second walkthrough](https://joshjm.github.io/recalldrop/RecallDrop-demo.mp4) — Choose a deck, set the pace, exclude apps and grade a card.
+**[Download Japanese by Rail (.apkg)](https://github.com/joshjm/recalldrop/releases/download/v1.2.0/Japanese-by-Rail.apkg)**,
+an optional five-word mini-deck made for RecallDrop. It includes **駅** (えき,
+station) and **電車** (でんしゃ, train), with example sentences and Japanese audio.
 
-### Review without switching apps
+1. In **AnkiDroid**, choose **Import → Deck package (.apkg)**, select the
+   downloaded file and open **Japanese by Rail**.
+2. In **RecallDrop**, choose **Review source → AnkiDroid** and allow database
+   access. [Link your media folder](#link-audio-and-images) for pronunciation.
+3. Tap **Review now** or [set up automatic reviews](#get-started).
 
-| Question | Answer and rating | Audio replay |
-|:---:|:---:|:---:|
-| <img src="docs/question.png" width="240" alt="A Spanish question appears over a travel article, with Skip and Show answer."> | <img src="docs/answer.png" width="240" alt="The answer is revealed with Again, Hard, Good and Easy ratings."> | <img src="docs/audio.png" width="240" alt="A dark-mode music card asks which chord is playing and offers Replay."> |
+[20-second portrait reel](https://joshjm.github.io/recalldrop/RecallDrop-reel.mp4) ·
+[42-second setup walkthrough](https://joshjm.github.io/recalldrop/RecallDrop-demo.mp4)
+
+### Read, listen and rate
+
+Try reading **駅で会いましょう。** before tapping **Show answer**.
+Tap the speaker to replay the audio. The rating bar and **Skip** stay in
+place as you scroll through a long answer. Pop-ups also keep **Pause** in reach.
+
+| 駅 · Question | えき · Station | 電車 · Question | でんしゃ · Train |
+|:---:|:---:|:---:|:---:|
+| <img src="docs/question.png" width="210" alt="Dark card showing 駅 in 駅で会いましょう。 over a Japanese story."> | <img src="docs/answer.png" width="210" alt="Furigana えき above 駅, the translation Let’s meet at the station, and four color-coded ratings."> | <img src="docs/reading.png" width="210" alt="Light card showing 電車 in 電車が来ます。 with the speaker and Show answer controls."> | <img src="docs/audio.png" width="210" alt="The answer shows でんしゃ above 電車, the translation The train is coming, and the next review intervals."> |
+
+Each button shows the next interval for that rating. In these examples:
+**Again** (red, 1m), **Hard** (orange, 6m), **Good** (green, 10m) and
+**Easy** (blue, 3d). The times come from AnkiDroid for its cards and from
+RecallDrop's scheduler for local cards. They change as you learn.
 
 ### Choose when cards appear
 
-| Review settings | Timer | Excluded apps |
-|:---:|:---:|:---:|
-| <img src="docs/home.png" width="240" alt="Home screen with six cards due, automatic reviews on and a Pause reviews button."> | <img src="docs/timer.png" width="240" alt="Timer choices from 15 seconds to one hour, with 10 minutes selected."> | <img src="docs/exclusions.png" width="240" alt="Camera and Messaging are checked so cards will not appear in those apps."> |
+| Light mode | Dark mode | Timer | Excluded apps |
+|:---:|:---:|:---:|:---:|
+| <img src="docs/home.png" width="210" alt="Japanese by Rail ready to review in light mode, with AnkiDroid selected as the source."> | <img src="docs/deck.png" width="210" alt="Dark home screen with Japanese by Rail selected and automatic reviews on."> | <img src="docs/timer.png" width="210" alt="Dark timer menu with 10 minutes selected and options from 15 seconds to one hour."> | <img src="docs/exclusions.png" width="210" alt="Camera and Messaging checked to prevent cards and audio in those apps."> |
 
 ## Get started
 
 1. Install the signed APK from the [latest release](https://github.com/joshjm/recalldrop/releases/latest)
-   on Android 8.1 or later. Open **RecallDrop → Review now** to try the sample
-   Spanish cards. Manual reviews need no special access.
+   on Android 8.1 or later. The built-in sample deck is Spanish. For Japanese,
+   [import the optional mini-deck](#try-japanese-by-rail) or use your own
+   cards. Manual reviews don't require phone or accessibility access.
 2. Under **Automatic reviews**, set **Timer**, **Scrolling**, or both. Choose
    **Excluded apps** to keep specific apps free of cards. Check any calling
    apps you use that don't report calls to Android.
@@ -59,8 +80,8 @@ or choose **Import text** to paste cards or open a UTF-8 file. Use one card
 per line, separating front and back with a tab or `|`. For example:
 
 ```text
-What is the capital of Japan? | Tokyo
-Listen [sound:hola.mp3] | Hello
+駅 | えき · station
+電車 [sound:densha.mp3] | でんしゃ · train
 ```
 
 Imports append to **My cards**. Saving cards switches to that source. Use
@@ -75,10 +96,10 @@ AnkiDroid** and grant database access. RecallDrop gets the next due card from
 the selected deck. Ratings go back to AnkiDroid's scheduler, not to a local
 copy. Import `.apkg` files in AnkiDroid, not RecallDrop.
 
-AnkiDroid reviews use the deck's HTML and note-type CSS, including ruby
-readings above kanji, highlights, expandable notes, dark-mode styles and inline images. Scroll
-inside long cards; the review controls stay in place. Rendering uses Android
-System WebView without JavaScript, navigation, network access or direct file
+AnkiDroid reviews use the deck's HTML and note-type CSS, including furigana
+above kanji, highlights, expandable notes, dark-mode styles and inline
+images. Rendering uses Android System WebView without JavaScript,
+navigation, network access or direct file
 access. Interactive templates, external fonts and remote images aren't
 supported. Local cards stay plain text.
 
@@ -96,9 +117,9 @@ instead. Use matching filenames, including capitalization, directly in the
 folder. Subfolders aren't searched. For local cards, use a
 `[sound:filename.mp3]` tag on either side.
 
-**Autoplay each side** plays the visible side's clips in order. **Replay**
-works even with autoplay off. Playback uses Android media volume and stops
-on reveal, dismissal or call interruption. If you hear nothing, check media
+**Autoplay each side** plays the visible side's clips in order. Tap the
+speaker for **Replay**, even with autoplay off. Playback uses Android media
+volume and stops on reveal, dismissal or call interruption. If you hear nothing, check media
 volume, audio output, the selected folder and Android codec support.
 
 ## Privacy and limits
@@ -138,3 +159,10 @@ incoming call. With the timer set to 15 seconds, stay on the same screen
 after hanging up or unlocking. A fresh card should appear after the interval,
 but not if you switched to an excluded app during the call. Verify **Skip**
 leaves the card due and **Good** advances the queue.
+
+## Japanese audio credit
+
+Japanese audio for both videos and the Japanese by Rail mini-deck was
+synthesized, trimmed and mixed using HTS Voice “Mei” by the
+[MMDAgent Project Team, Nagoya Institute of Technology](https://www.mmdagent.jp/)
+(2009–2013), [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).
