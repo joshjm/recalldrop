@@ -1,63 +1,76 @@
 # RecallDrop
 
-**Japanese as you scroll.** Review a word from your AnkiDroid deck without
-leaving the app you're using. Read the sentence, listen to the pronunciation
-and reveal the furigana and meaning. Free and offline on Android 8.1+, with
+**Your Anki decks, as you scroll.** Review a due card without leaving the
+app you're using. Start with a Japanese reading, then try Spanish vocabulary,
+heart anatomy or Ohm’s law. Pick a deck on any subject in AnkiDroid, or
+write your own cards in RecallDrop. Free and offline on Android 8.1+, with
 no ads or accounts.
 
 **[Download the latest APK](https://github.com/joshjm/recalldrop/releases/latest)** ·
-[Watch the videos](https://joshjm.github.io/recalldrop/) ·
-[Try Japanese by Rail](#try-japanese-by-rail)
+[Watch the videos](https://joshjm.github.io/recalldrop/?v=1.5.0) ·
+[Try the sample decks](#try-the-sample-decks) · [Set up reviews](#get-started)
 
-<a href="https://joshjm.github.io/recalldrop/">
+<a href="https://joshjm.github.io/recalldrop/?v=1.5.0">
   <picture>
-    <source media="(prefers-reduced-motion: reduce)" srcset="docs/social.png">
-    <img src="docs/preview.gif" width="1000" alt="Watch RecallDrop show 駅 over a Japanese story, then reveal the reading えき and the meaning station.">
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/social.png?v=1.5.0">
+    <img src="docs/preview.gif?v=1.5.0" width="1000" alt="Watch RecallDrop reviews over other apps, from reading 駅 as えき (station) to identifying the mitral valve.">
   </picture>
 </a>
 
-## Try Japanese by Rail
+[24-second portrait reel](https://joshjm.github.io/recalldrop/RecallDrop-reel.mp4?v=1.5.0) ·
+[46-second walkthrough](https://joshjm.github.io/recalldrop/RecallDrop-demo.mp4?v=1.5.0)
 
-**[Download Japanese by Rail (.apkg)](https://github.com/joshjm/recalldrop/releases/download/v1.2.0/Japanese-by-Rail.apkg)**,
-an optional five-word mini-deck made for RecallDrop. It includes **駅** (えき,
-station) and **電車** (でんしゃ, train), with example sentences and Japanese audio.
+## Try the sample decks
 
-1. In **AnkiDroid**, choose **Import → Deck package (.apkg)**, select the
-   downloaded file and open **Japanese by Rail**.
-2. In **RecallDrop**, choose **Review source → AnkiDroid** and allow database
-   access. [Link or copy media](#link-audio-and-images) for pronunciation.
-3. Tap **Review now** or [set up automatic reviews](#get-started).
-
-[20-second portrait reel](https://joshjm.github.io/recalldrop/RecallDrop-reel.mp4) ·
-[42-second setup walkthrough](https://joshjm.github.io/recalldrop/RecallDrop-demo.mp4)
-
-### Read, listen and rate
-
-Try reading **駅で会いましょう。** before tapping **Show answer**.
-Tap the speaker to replay the audio. The rating bar and **Skip** stay in
-place as you scroll through a long answer. Pop-ups also keep **Pause** in reach.
+**[Japanese by Rail (.apkg)](https://github.com/joshjm/recalldrop/releases/download/v1.5.0/Japanese-by-Rail.apkg)**
+teaches five words with Japanese audio, furigana and example sentences.
+Try reading **駅で会いましょう。** before tapping **Show answer**. Tap the
+speaker to hear the pronunciation again.
 
 | 駅 · Question | えき · Station | 電車 · Question | でんしゃ · Train |
 |:---:|:---:|:---:|:---:|
-| <img src="docs/question.png" width="210" alt="Dark card showing 駅 in 駅で会いましょう。 over a Japanese story."> | <img src="docs/answer.png" width="210" alt="Furigana えき above 駅, the translation Let’s meet at the station, and four color-coded ratings."> | <img src="docs/reading.png" width="210" alt="Light card showing 電車 in 電車が来ます。 with the speaker and Show answer controls."> | <img src="docs/audio.png" width="210" alt="The answer shows でんしゃ above 電車, the translation The train is coming, and the next review intervals."> |
+| <img src="docs/question.png?v=1.5.0" width="210" alt="Dark card showing 駅 in 駅で会いましょう。 over a Japanese story."> | <img src="docs/answer.png?v=1.5.0" width="210" alt="Furigana えき above 駅 and the translation Let’s meet at the station."> | <img src="docs/reading.png?v=1.5.0" width="210" alt="Light card showing 電車 in 電車が来ます。 with Replay and Show answer."> | <img src="docs/audio.png?v=1.5.0" width="210" alt="The answer shows でんしゃ above 電車, the translation The train is coming, and the next review intervals."> |
 
-Each button shows the next interval for that rating. In these examples:
-**Again** (red, 1m), **Hard** (orange, 6m), **Good** (green, 10m) and
-**Easy** (blue, 3d). The times come from AnkiDroid for its cards and from
-RecallDrop's scheduler for local cards. They change as you learn.
+**[Study sampler (.apkg)](https://github.com/joshjm/recalldrop/releases/download/v1.5.0/Study-sampler.apkg)**
+has 15 cards: five each for Spanish, anatomy and engineering.
+
+| Spanish · la ventana | Anatomy · Mitral valve | Engineering · Ohm’s law |
+|:---:|:---:|:---:|
+| <img src="docs/spanish.png?v=1.5.0" width="240" alt="La ventana means window, with the example Abre la ventana, por favor."> | <img src="docs/anatomy.png?v=1.5.0" width="240" alt="A medical flashcard identifies the mitral valve, also called the bicuspid valve."> | <img src="docs/engineering.png?v=1.5.0" width="240" alt="Ohm’s law: V = IR. Voltage equals current times resistance."> |
+
+### Use either deck
+
+1. In **AnkiDroid**, choose **Import → Deck package (.apkg)**, select the
+   downloaded file and open the deck. If you already have a deck, just open it.
+2. In **RecallDrop**, choose **Review source → AnkiDroid** and allow database
+   access. [Link or copy media](#link-audio-and-images) for audio and images.
+3. Tap **Review now** or [set up automatic reviews](#get-started).
+
+Each rating shows the next review interval. On the **駅** card above,
+**Again** (red) means 1 minute, **Hard** (orange) 6 minutes, **Good** (green)
+10 minutes and **Easy** (blue) 3 days. Times come from AnkiDroid for its
+cards and from RecallDrop's scheduler for local cards. The ratings and
+**Skip** stay in reach while you scroll. Pop-ups also have **Pause**.
 
 ### Choose when cards appear
 
-| Light mode | Dark mode | Timer | Excluded apps |
+Set a timer, a scroll count or both. Optional [Anti-brainrot](#anti-brainrot)
+mode brings cards closer together as you keep scrolling.
+
+| Light mode | Dark mode | Timer | Scrolling |
 |:---:|:---:|:---:|:---:|
-| <img src="docs/home.png" width="210" alt="Japanese by Rail ready to review in light mode, with AnkiDroid selected as the source."> | <img src="docs/deck.png" width="210" alt="Dark home screen with Japanese by Rail selected and automatic reviews on."> | <img src="docs/timer.png" width="210" alt="Dark timer menu with 10 minutes selected and options from 15 seconds to one hour."> | <img src="docs/exclusions.png" width="210" alt="Camera and Messaging checked to prevent cards and audio in those apps."> |
+| <img src="docs/home.png?v=1.5.0" width="210" alt="Study sampler ready to review in light mode, with automatic reviews paused."> | <img src="docs/deck.png?v=1.5.0" width="210" alt="Dark home screen with Study sampler selected in AnkiDroid and a Start reviews button."> | <img src="docs/timer.png?v=1.5.0" width="210" alt="Timer set to Off, with Custom and presets from 15 seconds to one hour."> | <img src="docs/scrolling.png?v=1.5.0" width="210" alt="Scroll count set to one, with Custom and a reminder about timer backup."> |
+
+| Anti-brainrot | Audio and images | Excluded apps |
+|:---:|:---:|:---:|
+| <img src="docs/ramp.png?v=1.5.0" width="240" alt="Standard selected: one step every five active minutes, up to three due cards per swipe."> | <img src="docs/media.png?v=1.5.0" width="240" alt="Pause background media and Autoplay each side switched on above Media folder."> | <img src="docs/exclusions.png?v=1.5.0" width="240" alt="Camera and Messaging excluded from automatic reviews and card audio."> |
 
 ## Get started
 
 1. Install the signed APK from the [latest release](https://github.com/joshjm/recalldrop/releases/latest)
-   on Android 8.1 or later. The built-in sample deck is Spanish. For Japanese,
-   [import the optional mini-deck](#try-japanese-by-rail) or use your own
-   cards. Manual reviews don't require phone or accessibility access.
+   on Android 8.1 or later. The built-in sample deck is Spanish. Use your own
+   cards or [import either optional deck](#try-the-sample-decks).
+   Manual reviews don't require phone or accessibility access.
 2. Under **Automatic reviews**, set **Timer**, **Scrolling**, or both. Choose
    **Excluded apps** to keep specific apps free of cards. Check any calling
    apps you use that don't report calls to Android.
@@ -119,6 +132,9 @@ per line, separating front and back with a tab or `|`. For example:
 ```text
 駅 | えき · station
 電車 [sound:densha.mp3] | でんしゃ · train
+la ventana | window
+Which valve separates the left atrium and left ventricle? | Mitral valve
+What is Ohm’s law? | V = IR
 ```
 
 Files can contain up to one million characters. Each card's front and back
@@ -145,10 +161,10 @@ the same `.apkg` file.
 
 AnkiDroid reviews use the deck's HTML and note-type CSS, including furigana
 above kanji, highlights, expandable notes, dark-mode styles and inline
-images. Rendering uses Android System WebView without JavaScript,
-navigation, network access or direct file
-access. Interactive templates, external fonts and remote images aren't
-supported. Local cards stay plain text.
+images. Not every complex template will look or work the same. Rendering
+uses Android System WebView without JavaScript, navigation, network access
+or direct file access. Interactive templates, external fonts and remote
+images aren't supported. Local cards stay plain text.
 
 ### Link audio and images
 

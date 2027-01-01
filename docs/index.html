@@ -3,19 +3,22 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>RecallDrop · Japanese as you scroll</title>
-  <meta name="description" content="Review Japanese from AnkiDroid without switching apps. Watch the 42-second walkthrough or 20-second reel, then try the Japanese by Rail mini-deck.">
-  <meta property="og:title" content="RecallDrop · Japanese as you scroll">
-  <meta property="og:description" content="Read kanji, reveal furigana and replay Japanese audio on Android. Try the free Japanese by Rail deck for AnkiDroid.">
+  <title>RecallDrop · Your Anki decks, as you scroll.</title>
+  <meta name="description" content="Review any subject from AnkiDroid without switching apps. Watch the 46-second walkthrough or 24-second reel and try Japanese by Rail or the 15-card Study sampler.">
+  <link rel="canonical" href="https://joshjm.github.io/recalldrop/">
+  <meta property="og:title" content="RecallDrop · Your Anki decks, as you scroll.">
+  <meta property="og:description" content="Start with Japanese audio and furigana. Try Spanish, anatomy or engineering, or choose your own AnkiDroid deck. Free and offline on Android.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://joshjm.github.io/recalldrop/">
-  <meta property="og:image" content="https://joshjm.github.io/recalldrop/social.png">
+  <meta property="og:image" content="https://joshjm.github.io/recalldrop/social.png?v=1.5.0">
   <meta property="og:image:width" content="1280">
   <meta property="og:image:height" content="640">
-  <meta property="og:image:alt" content="RecallDrop reveals えき above 駅, meaning station, with four review intervals over a Japanese story.">
+  <meta property="og:image:alt" content="Your Anki decks, as you scroll. A Japanese card reveals 駅 (station) with audio and four ratings. RecallDrop also supports anatomy, engineering and other subjects.">
   <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:image" content="https://joshjm.github.io/recalldrop/social.png?v=1.5.0">
+  <meta name="twitter:image:alt" content="A RecallDrop card over a Japanese story shows the reading and meaning of 駅, station.">
   <meta name="theme-color" content="#0D1C36">
-  <link rel="icon" href="icon.png" type="image/png">
+  <link rel="icon" href="icon.png?v=1.5.0" type="image/png">
   <style>
     * { box-sizing: border-box }
     :root { --navy: #0D1C36; --blue: #175CA9; --muted: #475974 }
@@ -98,13 +101,28 @@
     .words span:first-child { order: -1 }
     ruby { color: white; font-size: 2.25rem; font-weight: 600; line-height: 1.35 }
     rt { font-size: .9rem }
-    .ratings { margin: 1rem 0 2rem; font-size: 1rem }
+    .sampler { margin: 2.5rem 0; text-align: center }
+    .examples {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: clamp(.75rem, 3vw, 2rem);
+      max-width: 53rem;
+      margin: 1.5rem auto;
+    }
+    .examples img { display: block; width: 100%; height: auto; border-radius: .75rem }
+    .examples figcaption { justify-content: center; gap: .25rem .6rem }
+    .sampler > a { display: inline-block; font-weight: 650; padding: .6rem 0 }
+    .guide { border-top: 1px solid #d5dfef; padding-top: 2rem }
+    .guide p { max-width: 72ch; margin: .75rem 0 }
+    .guide strong { color: var(--navy) }
     footer { border-top: 1px solid #d5dfef; font-size: .95rem; margin-top: 2rem }
     .credit { width: 100%; font-size: .875rem }
     @media (max-width: 44rem) {
       .videos, .deck { grid-template-columns: 1fr; gap: 2rem }
       .reel { width: min(100%, 19rem); justify-self: center }
       .words { grid-row: 1 }
+      .examples { grid-template-columns: minmax(0, 18rem); justify-content: center; gap: 2rem }
+      .examples figcaption { margin-top: .5rem }
       header, footer { padding: 1rem 0 }
       .brand { gap: .5rem; font-size: 1.1rem }
       .install { padding-inline: .9rem; font-size: .94rem }
@@ -113,43 +131,74 @@
 </head>
 <body>
   <header>
-    <div class="brand"><img src="icon.png" alt="" width="36" height="36">RecallDrop</div>
+    <div class="brand"><img src="icon.png?v=1.5.0" alt="" width="36" height="36">RecallDrop</div>
     <a class="install" href="https://github.com/joshjm/recalldrop/releases/latest">Download APK</a>
   </header>
   <main>
-    <h1>Japanese <span>as you scroll.</span></h1>
-    <p>Can you read <span lang="ja">駅で会いましょう。</span> Watch RecallDrop reveal the furigana and meaning
-      of a word from AnkiDroid without leaving the app you're using.</p>
-    <section class="videos" aria-label="Japanese flashcard videos">
+    <h1>Your Anki decks, <span>as you scroll.</span></h1>
+    <p>Read <span lang="ja">駅で会いましょう。</span> and listen to the Japanese pronunciation.
+      Then try Spanish, anatomy, engineering or any subject you study in AnkiDroid, without switching apps.</p>
+    <section class="videos" aria-label="RecallDrop walkthrough and portrait reel">
       <figure>
-        <video id="walkthrough" controls playsinline preload="none" poster="social.png" width="1920" height="1080"
-               src="RecallDrop-demo.mp4" aria-label="Set up Japanese by Rail and review 駅 and 電車 with audio">
-          <a href="RecallDrop-demo.mp4">Download the Japanese walkthrough</a>
+        <video id="walkthrough" controls playsinline preload="none" poster="social.png?v=1.5.0" width="1920" height="1080"
+               src="RecallDrop-demo.mp4?v=1.5.0" aria-label="How to choose a deck, set review timing, replay Japanese audio and use Anti-brainrot mode">
+          <a href="RecallDrop-demo.mp4?v=1.5.0">Download the 46-second walkthrough</a>
         </video>
-        <figcaption><strong><a href="RecallDrop-demo.mp4">Japanese by Rail walkthrough</a></strong><span>0:42</span></figcaption>
+        <figcaption><strong><a href="RecallDrop-demo.mp4?v=1.5.0">Set up and review your decks</a></strong><span>0:46</span></figcaption>
       </figure>
       <figure class="reel">
-        <video id="reel" controls playsinline preload="none" poster="reel-poster.png" width="1080" height="1920"
-               src="RecallDrop-reel.mp4" aria-label="Portrait reel showing Japanese kanji, readings and review buttons">
-          <a href="RecallDrop-reel.mp4">Download the kanji reel</a>
+        <video id="reel" controls playsinline preload="none" poster="reel-poster.png?v=1.5.0" width="1080" height="1920"
+               src="RecallDrop-reel.mp4?v=1.5.0" aria-label="Portrait reel featuring Japanese, Spanish, anatomy, engineering and optional Anti-brainrot mode">
+          <a href="RecallDrop-reel.mp4?v=1.5.0">Download the 24-second reel</a>
         </video>
-        <figcaption><strong><a href="RecallDrop-reel.mp4">Kanji in action</a></strong><span>0:20</span></figcaption>
+        <figcaption><strong><a href="RecallDrop-reel.mp4?v=1.5.0">Four subjects in action</a></strong><span>0:24</span></figcaption>
       </figure>
     </section>
-    <p class="ratings">Scroll through a long answer without losing the controls. The four color-coded buttons
-      show AnkiDroid's next review time for each rating: Again, Hard, Good or Easy.</p>
     <section class="deck" aria-labelledby="deck-title">
       <div>
         <h2 id="deck-title">Try Japanese by Rail</h2>
-        <p>Import this optional five-word deck in AnkiDroid using <strong>Import → Deck package</strong>.
-          Open Japanese by Rail, then choose <strong>Review source → AnkiDroid</strong> in RecallDrop.
-          Link your media folder and tap the speaker to replay the Japanese audio.</p>
-        <a href="https://github.com/joshjm/recalldrop/releases/download/v1.2.0/Japanese-by-Rail.apkg">Download the mini-deck (.apkg)</a>
+        <p>Practice five words with short sentences and Japanese audio. Tap the speaker to listen again,
+          then reveal the furigana above each kanji and check your answer.</p>
+        <a href="https://github.com/joshjm/recalldrop/releases/download/v1.5.0/Japanese-by-Rail.apkg">Download Japanese by Rail (.apkg)</a>
       </div>
       <div class="words">
         <span><ruby lang="ja">駅<rt>えき</rt></ruby>station</span>
         <span><ruby lang="ja">電車<rt>でんしゃ</rt></ruby>train</span>
       </div>
+    </section>
+    <section class="sampler" aria-labelledby="sampler-title">
+      <h2 id="sampler-title">Study sampler</h2>
+      <p>15 cards, five each for Spanish, anatomy and engineering.</p>
+      <a href="https://github.com/joshjm/recalldrop/releases/download/v1.5.0/Study-sampler.apkg">Download Study sampler (.apkg)</a>
+      <div class="examples">
+        <figure>
+          <img loading="lazy" src="spanish.png?v=1.5.0" width="810" height="1398" alt="La ventana means window. Example: Abre la ventana, por favor.">
+          <figcaption><strong>Spanish</strong> <span lang="es">la ventana</span></figcaption>
+        </figure>
+        <figure>
+          <img loading="lazy" src="anatomy.png?v=1.5.0" width="810" height="1398" alt="A medical flashcard identifies the mitral valve, also called the bicuspid valve.">
+          <figcaption><strong>Anatomy</strong> <span>Mitral valve</span></figcaption>
+        </figure>
+        <figure>
+          <img loading="lazy" src="engineering.png?v=1.5.0" width="810" height="1398" alt="Voltage equals current times resistance, shown as V = IR.">
+          <figcaption><strong>Engineering</strong> <span>Ohm’s law</span></figcaption>
+        </figure>
+      </div>
+    </section>
+    <section class="guide" aria-labelledby="guide-title">
+      <h2 id="guide-title">Use either sample or your own deck</h2>
+      <p>In AnkiDroid, choose <strong>Import → Deck package</strong> and open the deck.
+        In RecallDrop, select <strong>Review source → AnkiDroid</strong>. For audio and pictures,
+        use <strong>Media folder</strong> to link files or copy media from the same package.</p>
+      <p>Tap <strong>Review now</strong> for one card. For pop-ups, choose a timer or scroll count,
+        complete setup and tap <strong>Start reviews</strong>. Optional <strong>Anti-brainrot</strong>
+        mode shortens the gap as you keep scrolling. Use <strong>Skip</strong> to end a group or
+        <strong>Pause</strong> to stop pop-ups.</p>
+      <p>The four ratings stay in reach as you scroll through an answer. Each shows when you’ll see the
+        card again if you choose <strong>Again</strong>, <strong>Hard</strong>, <strong>Good</strong> or <strong>Easy</strong>.</p>
+      <p>Some feeds don’t report swipes, so you can set a timer as backup. Some players ignore
+        <strong>Pause background media</strong>. Templates that rely on scripts or remote media aren’t supported.
+        <a href="https://github.com/joshjm/recalldrop#get-started">Setup and troubleshooting</a></p>
     </section>
   </main>
   <footer>
