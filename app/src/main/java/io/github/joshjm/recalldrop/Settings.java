@@ -15,7 +15,9 @@ import java.util.Set;
 final class Settings {
     static final String RUNNING = "running", SOURCE = "source", TIMER = "timer", SCROLL = "scroll",
             EXCLUDED = "excluded", MEDIA = "media", AUTOPLAY = "autoplay", PAUSE_MEDIA = "pause_media";
-    private static final String CUSTOM_SECONDS = "custom_seconds", CUSTOM_SCROLLS = "custom_scrolls";
+    private static final String CUSTOM_SECONDS = "custom_seconds";
+    static final String CUSTOM_SCROLLS = "custom_scrolls";
+    static final String RAMP = "scroll_ramp";
     static final int CUSTOM = -1;
     static final int[] SECONDS = {0, 15, 60, 300, 600, 900, 1800, 3600};
     static final int[] SCROLLS = {0, 1, 5, 10, 20, 50, 100};
@@ -48,6 +50,9 @@ final class Settings {
     boolean running() { return prefs.getBoolean(RUNNING, false); }
     boolean autoplay() { return prefs.getBoolean(AUTOPLAY, true); }
     boolean pauseMedia() { return prefs.getBoolean(PAUSE_MEDIA, true); }
+    ScrollRamp.Mode ramp() {
+        return ScrollRamp.Mode.valueOf(prefs.getString(RAMP, ScrollRamp.Mode.OFF.name()));
+    }
     Set<String> excluded() { return prefs.getStringSet(EXCLUDED, Collections.emptySet()); }
     String media() { return prefs.getString(MEDIA, null); }
 

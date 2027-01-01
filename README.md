@@ -79,6 +79,30 @@ accepts 1 to 10,000 scrolls. Tap **Save** to apply the value or **Cancel**
 to keep the previous setting. Existing presets still work. Turning both
 triggers off pauses reviews; choosing a new interval doesn't restart them.
 
+### Anti-brainrot
+
+This optional mode starts **Off**. Set a scroll count, choose an intensity
+under **Automatic reviews → Anti-brainrot**, then start reviews. The longer
+you scroll, the more often you see a card. Your saved count stays the same.
+
+| Intensity | Time per step | Maximum cards per swipe |
+|:---|---:|---:|
+| Gentle | 10 minutes | 1 |
+| Standard | 5 minutes | 3 |
+| Intense | 2 minutes | 5 |
+
+With **Standard** and a base of five swipes, you start at one card every
+five swipes. After five active minutes it takes four swipes, then three,
+two and one. Each further step adds one more due card per swipe, up to
+three. Rate a card to see the next one. **Skip**, Back or tapping outside
+ends the group. Timer and manual reviews always show one card.
+
+The session follows you between eligible apps. Gaps of up to 30 seconds
+between swipes count, so watching a short clip counts too. Longer gaps,
+excluded apps and time spent answering don't count. The pace resets after
+five minutes without scrolling, on lock, call or pause, or when you change
+the intensity or scroll count. Progress is kept in memory only.
+
 **Missing swipes?** Check that automatic reviews are on, the selected deck
 has due cards and the app isn't excluded. RecallDrop counts distinct page
 changes when the app reports them, and estimates swipes from bursts of

@@ -28,10 +28,17 @@ public final class DropService extends AccessibilityService {
     private static final String SYSTEM_UI = "com.android.systemui";
     private static final String VOLUME_DIALOG = "com.android.systemui.volume.VolumeDialogImpl$CustomDialog";
     private final Handler handler = new Handler(Looper.getMainLooper());
-    private final SharedPreferences.OnSharedPreferenceChangeListener changes = (prefs, key) -> reset();
+    private final SharedPreferences.OnSharedPreferenceChangeListener changes = (prefs, key) -> {
+        if (Settings.RAMP.equals(key) || Settings.SCROLL.equals(key) || Settings.CUSTOM_SCROLLS.equals(key)
+                || Settings.RUNNING.equals(key)) {
+            restartSession();
+        }
+        reset();
+    };
     private final BroadcastReceiver interruptions = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) {
             if (Intent.ACTION_SCREEN_OFF.equals(intent.getAction())) foreground = null;
+            restartSession();
             // Android 16 may never send PANE_DISAPPEARED for the call banner.
             // Only release that banner, and keep blocking an expanded notification shade.
             if (pane == Pane.CALL && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
@@ -54,7 +61,7 @@ public final class DropService extends AccessibilityService {
     private boolean connected;
     private boolean timerArmed;
     private final Runnable afterScroll = this::dispatchScroll;
-    private final Runnable timer = this::trigger;
+    private final Runnable timer = () -> trigger(1);
 
     @Override protected void onServiceConnected() {
         if (connected) return;
@@ -65,7 +72,12 @@ public final class DropService extends AccessibilityService {
         filter.addAction(Intent.ACTION_USER_PRESENT);
         filter.addAction(TelephonyManager.ACTION_PHONE_STATE_CHANGED);
         ContextCompat.registerReceiver(this, interruptions, filter, ContextCompat.RECEIVER_EXPORTED);
+        restartSession();
         reset();
+    }
+
+    private void restartSession() {
+        scrolls.startSession(settings.ramp());
     }
 
     private boolean eligibleApp() {
@@ -118,8 +130,10 @@ public final class DropService extends AccessibilityService {
                 handler.removeCallbacks(afterScroll);
                 foreground = app;
             }
-            if (!allowed()) reset();
-            else if (!loading && review == null && !timerArmed) schedule();
+            if (!allowed()) {
+                if (settings.interrupted()) restartSession();
+                reset();
+            } else if (!loading && review == null && !timerArmed) schedule();
         } else if (app != null && app.equals(foreground) && review == null && !loading) {
             int threshold = settings.interval(false);
             if (threshold == 0) return;
@@ -128,14 +142,20 @@ public final class DropService extends AccessibilityService {
                     event.getToIndex(), event.getItemCount());
             boolean pageSelected = event.getEventType() == AccessibilityEvent.TYPE_VIEW_SELECTED && pager && page >= 0;
             if (event.getEventType() != AccessibilityEvent.TYPE_VIEW_SCROLLED && !pageSelected) return;
-            if (allowed() && scrolls.accept(event.getEventTime(), threshold, page)) dispatchScroll();
+            if (!eligibleApp()) return;
+            if (settings.interrupted()) {
+                restartSession();
+                reset();
+                return;
+            }
+            if (scrolls.accept(event.getEventTime(), threshold, page)) dispatchScroll();
         }
     }
 
     private void dispatchScroll() {
         long delay = scrolls.delay(SystemClock.uptimeMillis());
         if (delay > 0) handler.postDelayed(afterScroll, delay);
-        else trigger();
+        else trigger(scrolls.cards());
     }
 
     private void schedule() {
@@ -155,19 +175,22 @@ public final class DropService extends AccessibilityService {
         if (!connected || !settings.running()) foreground = null;
         generation++;
         loading = false;
+        scrolls.suspend();
         scrolls.reset(SystemClock.uptimeMillis());
         if (review != null) review.dismiss();
         schedule();
     }
 
-    private void trigger() {
+    private void trigger(int limit) {
         timerArmed = false;
         handler.removeCallbacksAndMessages(null);
         scrolls.reset(SystemClock.uptimeMillis());
         if (!allowed() || review != null || loading) {
+            if (settings.interrupted()) restartSession();
             schedule();
             return;
         }
+        scrolls.suspend();
         loading = true;
         int request = ++generation;
         int source = settings.source();
@@ -179,9 +202,12 @@ public final class DropService extends AccessibilityService {
                 return;
             }
             Context theme = new ContextThemeWrapper(this, R.style.Theme_RecallDrop);
-            review = new Review(theme, card, true, () -> {
+            review = new Review(theme, card, true, limit, () -> {
                 review = null;
-                scrolls.reset(SystemClock.uptimeMillis());
+                long now = SystemClock.uptimeMillis();
+                scrolls.reset(now);
+                if (settings.interrupted()) restartSession();
+                else if (eligibleApp()) scrolls.resume(now);
                 schedule();
             }, this::error);
             try {

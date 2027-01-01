@@ -17,6 +17,7 @@ import android.text.TextUtils;
 import android.text.style.RelativeSizeSpan;
 import android.view.Gravity;
 import android.view.View;
+import android.view.ViewConfiguration;
 import android.view.Window;
 import android.view.WindowManager;
 import android.webkit.WebView;
@@ -41,7 +42,10 @@ final class Review {
             R.color.good_background, R.color.easy_background};
     private final Ui ui;
     private final Dialog dialog;
-    private final Card card;
+    private Card card;
+    private final int deck;
+    private final TextView source;
+    private final ReviewBurst burst;
     private final Settings settings;
     private final CardAudio audio;
     private final ScrollView scroll;
@@ -55,14 +59,16 @@ final class Review {
     private int generation;
     private final TextView audioStatus;
     private final Handler handler = new Handler(Looper.getMainLooper());
-    private final long started = SystemClock.elapsedRealtime();
+    private long started = SystemClock.elapsedRealtime();
     private final Consumer<String> error;
     private boolean graded;
 
-    Review(Context context, Card card, boolean overlay, Runnable closed, Consumer<String> error) {
+    Review(Context context, Card card, boolean overlay, int limit, Runnable closed, Consumer<String> error) {
         this.card = card;
         this.error = error;
         settings = new Settings(context);
+        deck = settings.source();
+        burst = new ReviewBurst(limit, card);
         ui = new Ui(context);
         dialog = new Dialog(context, com.google.android.material.R.style.Theme_Material3_DayNight_Dialog);
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
@@ -78,7 +84,8 @@ final class Review {
         sheet.setPadding(ui.dp(10), 0, ui.dp(10), ui.dp(10));
         ui.round(sheet, R.color.reviewer, 18);
         LinearLayout header = ui.row();
-        TextView source = ui.text(Card.SOURCES[settings.source()], 15, R.color.secondary_text);
+        source = ui.text(burst.label(Card.SOURCES[deck]), 15, R.color.secondary_text);
+        source.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         source.setPaddingRelative(ui.dp(6), 0, 0, 0);
         source.setMaxLines(1);
         source.setEllipsize(TextUtils.TruncateAt.END);
@@ -113,6 +120,7 @@ final class Review {
         ui.add(sheet, actions, 10);
         dialog.setContentView(sheet);
         dialog.setOnDismissListener(d -> {
+            generation++;
             handler.removeCallbacksAndMessages(null);
             audio.close();
             destroyWebView();
@@ -160,6 +168,7 @@ final class Review {
         replay.setVisibility(View.GONE);
         replay.setOnClickListener(null);
         actions.removeAllViews();
+        actions.setVisibility(View.VISIBLE);
         String raw = answer ? card.back() : card.front();
         if (card.ordinal() >= 0) {
             destroyWebView();
@@ -316,14 +325,64 @@ final class Review {
     private void submit(int ease) {
         if (graded || !dialog.isShowing() || settings.interrupted()) return;
         graded = true;
-        long elapsed = SystemClock.elapsedRealtime() - started;
-        Decks.run(ui.context, db -> db.grade(card, ease, elapsed), saved -> {
-            if (!saved) error.accept("Rating not saved. Check the current deck and try again.");
-        }, message -> error.accept("Rating not saved. " + message));
-        dismiss();
+        Card submitted = card;
+        long tapped = SystemClock.elapsedRealtime();
+        long elapsed = tapped - started;
+        boolean advance = burst.hasRoom();
+        int request = ++generation;
+        Decks.run(ui.context, db -> db.grade(submitted, ease, elapsed), saved -> {
+            if (!saved) {
+                dismiss();
+                error.accept("Rating not saved. Check the current deck and try again.");
+            } else if (advance && current(request)) {
+                loadNext(request, tapped);
+            }
+        }, message -> {
+            dismiss();
+            error.accept("Rating not saved. " + message);
+        });
+        if (advance) {
+            audio.stopClip();
+            replay.setVisibility(View.INVISIBLE);
+            actions.setVisibility(View.INVISIBLE);
+        } else dismiss();
+    }
+
+    private void loadNext(int request, long tapped) {
+        Decks.run(ui.context, db -> db.next(deck), next -> {
+            if (!current(request)) return;
+            if (!burst.advance(next)) {
+                dismiss();
+                return;
+            }
+            // Don't let a second tap on the last grade reveal the new answer.
+            long wait = ViewConfiguration.getDoubleTapTimeout() - (SystemClock.elapsedRealtime() - tapped);
+            handler.postDelayed(() -> {
+                if (!current(request)) return;
+                card = next;
+                source.setText(burst.label(Card.SOURCES[deck]));
+                started = SystemClock.elapsedRealtime();
+                graded = false;
+                render(false);
+            }, Math.max(0, wait));
+        }, message -> {
+            if (!current(request)) return;
+            dismiss();
+            error.accept("Could not open the next card. " + message);
+        });
+    }
+
+    private boolean current(int request) {
+        if (request != generation || !dialog.isShowing()) return false;
+        if (!settings.running() || settings.source() != deck || settings.interrupted()) {
+            dismiss();
+            return false;
+        }
+        return true;
     }
 
     void dismiss() {
+        generation++;
         audio.close();
         dialog.dismiss();
     }

@@ -12,12 +12,27 @@ final class ScrollCounter {
     private long deadline;
     private int count;
     private int lastPage;
+    private final ScrollRamp ramp = new ScrollRamp();
+    private ScrollRamp.Mode mode = ScrollRamp.Mode.OFF;
+    private int cards = 1;
+
+    void startSession(ScrollRamp.Mode mode) {
+        this.mode = mode;
+        ramp.clear();
+    }
+
+    void suspend() { ramp.suspend(); }
+
+    void resume(long now) { ramp.resume(now); }
+
+    int cards() { return cards; }
 
     void reset(long now) {
         count = 0;
         started = lastCounted = lastEvent = now;
         lastPage = -1;
         deadline = 0;
+        cards = 1;
     }
 
     static boolean isPager(String type) {
@@ -32,8 +47,13 @@ final class ScrollCounter {
         return from == to && from >= 0 && from < total ? from : -1;
     }
 
-    boolean accept(long now, int threshold, int page) {
-        if (threshold == 0 || now < started) return false;
+    boolean accept(long now, int base, int page) {
+        if (base == 0 || now < started) return false;
+        if (ramp.expired(now)) {
+            ramp.clear();
+            count = 0;
+            lastPage = -1;
+        }
         long gap = now - lastEvent;
         lastEvent = now;
         if (deadline != 0) return false;
@@ -51,7 +71,9 @@ final class ScrollCounter {
             if (count > 0 && gap < BURST_GAP && now - lastCounted < CONTINUOUS_GAP) return false;
         }
         lastCounted = now;
-        if (++count < threshold) return false;
+        if (mode != ScrollRamp.Mode.OFF) ramp.swipe(now);
+        if (++count < ramp.threshold(mode, base)) return false;
+        cards = ramp.cards(mode, base);
         deadline = now + MAX_WAIT;
         return true;
     }

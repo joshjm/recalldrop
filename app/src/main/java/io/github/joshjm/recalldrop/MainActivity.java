@@ -118,6 +118,10 @@ public final class MainActivity extends Page {
         }), 10);
         body.addView(ui.option("Timer", ReviewInterval.label(true, settings.interval(true)), () -> chooseTrigger(true)));
         body.addView(ui.option("Scrolling", ReviewInterval.label(false, settings.interval(false)), () -> chooseTrigger(false)));
+        ScrollRamp.Mode mode = settings.ramp();
+        String intensity = mode.label;
+        if (mode != ScrollRamp.Mode.OFF && settings.interval(false) == 0) intensity += " · Scrolling is off";
+        body.addView(ui.option("Anti-brainrot", intensity, this::chooseRamp));
         int excluded = settings.excluded().size();
         body.addView(ui.option("Excluded apps", excluded == 0 ? "Choose where to hide cards" : excluded + " excluded",
                 () -> startActivity(new Intent(this, ExclusionsActivity.class))));
@@ -163,7 +167,7 @@ public final class MainActivity extends Page {
             } else if (settings.interrupted()) {
                 message("Reviews are paused during calls and while locked.");
             } else {
-                review = new Review(this, card, false, () -> {
+                review = new Review(this, card, false, 1, () -> {
                     review = null;
                     render();
                 }, this::message);
@@ -199,6 +203,44 @@ public final class MainActivity extends Page {
                 .setNegativeButton("Cancel", null).show();
     }
 
+    private void chooseRamp() {
+        ScrollView scroll = new ScrollView(this);
+        LinearLayout choices = ui.column(20);
+        scroll.addView(choices);
+        choices.addView(ui.text("As you keep scrolling, each step takes one swipe off your chosen count. "
+                + "At one swipe, each further step adds one due card. Skip ends the group. "
+                + "Timers and manual reviews stay at one card.", 15, R.color.secondary_text));
+        AlertDialog dialog = new MaterialAlertDialogBuilder(this).setTitle("Anti-brainrot")
+                .setView(scroll).setNegativeButton("Cancel", null).create();
+        for (ScrollRamp.Mode mode : ScrollRamp.Mode.values()) {
+            String label = mode == ScrollRamp.Mode.OFF ? mode.label : mode.label + " · Every "
+                    + mode.minutes + " min · " + mode.maxCards + (mode.maxCards == 1 ? " card max" : " cards max");
+            choices.addView(choice(label, mode == settings.ramp(), () -> {
+                settings.prefs.edit().putString(Settings.RAMP, mode.name()).apply();
+                dialog.dismiss();
+                render();
+                if (mode != ScrollRamp.Mode.OFF && settings.interval(false) == 0) {
+                    message("Choose a scroll count to use Anti-brainrot.");
+                }
+            }));
+        }
+        ui.add(choices, ui.text("Gaps up to 30 seconds between swipes count. Longer breaks and time answering don't. "
+                + "Resets after five minutes without scrolling, or when you lock, take a call or pause reviews.",
+                14, R.color.secondary_text), 12);
+        dialog.show();
+    }
+
+    private RadioButton choice(String label, boolean checked, Runnable action) {
+        RadioButton option = new RadioButton(this);
+        option.setText(label);
+        option.setTextSize(16);
+        option.setMinHeight(ui.dp(48));
+        option.setPaddingRelative(ui.dp(8), ui.dp(4), ui.dp(8), ui.dp(4));
+        option.setChecked(checked);
+        option.setOnClickListener(v -> action.run());
+        return option;
+    }
+
     private void chooseTrigger(boolean timer) {
         int[] presets = timer ? Settings.SECONDS : Settings.SCROLLS;
         int selected = settings.selection(timer);
@@ -212,13 +254,8 @@ public final class MainActivity extends Page {
                 ? "Custom: " + ReviewInterval.label(timer, settings.interval(timer)) : "Custom…";
         for (int i = Settings.CUSTOM; i < presets.length; i++) {
             int index = i;
-            RadioButton option = new RadioButton(this);
-            option.setText(index == Settings.CUSTOM ? custom : ReviewInterval.label(timer, presets[index]));
-            option.setTextSize(16);
-            option.setMinHeight(ui.dp(48));
-            option.setPaddingRelative(ui.dp(8), ui.dp(4), ui.dp(8), ui.dp(4));
-            option.setChecked(selected == index);
-            option.setOnClickListener(v -> {
+            String label = index == Settings.CUSTOM ? custom : ReviewInterval.label(timer, presets[index]);
+            choices.addView(choice(label, index == selected, () -> {
                 dialog.dismiss();
                 if (index == Settings.CUSTOM) {
                     customTrigger(timer);
@@ -229,8 +266,7 @@ public final class MainActivity extends Page {
                     message("Reviews paused. Turn on a timer or scrolling to start.");
                 }
                 render();
-            });
-            choices.addView(option);
+            }));
             if (!timer && index == Settings.CUSTOM) {
                 TextView help = ui.text("Scroll counts are estimates. For feeds that miss swipes, like Instagram Reels, "
                         + "set a timer too. Check reviews are on, cards are due and the app isn't excluded.",

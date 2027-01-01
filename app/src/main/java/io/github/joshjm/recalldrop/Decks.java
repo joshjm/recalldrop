@@ -120,7 +120,7 @@ final class Decks extends SQLiteOpenHelper {
     Status status(int source) {
         if (source == Card.ANKI) return anki.status();
         try (Cursor c = getReadableDatabase().rawQuery(
-                "SELECT COUNT(*),SUM(due<=?),MIN(due),COUNT(due) FROM "
+                "SELECT COUNT(*),SUM(due<=CAST(? AS INTEGER)),MIN(due),COUNT(due) FROM "
                         + "(SELECT CASE WHEN " + FITS + " THEN due END AS due FROM cards WHERE source=?)",
                 new String[]{Long.toString(System.currentTimeMillis()), Integer.toString(source)})) {
             c.moveToFirst();
@@ -150,6 +150,8 @@ final class Decks extends SQLiteOpenHelper {
         ContentValues values = new ContentValues();
         values.put("minutes", minutes);
         values.put("due", System.currentTimeMillis() + minutes * Card.MINUTE);
-        return getWritableDatabase().update("cards", values, "id=?", new String[]{Long.toString(card.id())}) == 1;
+        return getWritableDatabase().update("cards", values, "id=? AND due<=? AND minutes=?",
+                new String[]{Long.toString(card.id()), Long.toString(System.currentTimeMillis()),
+                        Integer.toString(card.interval())}) == 1;
     }
 }
