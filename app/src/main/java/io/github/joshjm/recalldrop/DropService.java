@@ -7,6 +7,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
@@ -29,6 +30,7 @@ public final class DropService extends AccessibilityService {
     private static final String VOLUME_DIALOG = "com.android.systemui.volume.VolumeDialogImpl$CustomDialog";
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final SharedPreferences.OnSharedPreferenceChangeListener changes = (prefs, key) -> {
+        if (Settings.RUNNING.equals(key) || Settings.SOURCE.equals(key)) loadFailed = false;
         if (Settings.RAMP.equals(key) || Settings.SCROLL.equals(key) || Settings.CUSTOM_SCROLLS.equals(key)
                 || Settings.RUNNING.equals(key)) {
             restartSession();
@@ -58,6 +60,7 @@ public final class DropService extends AccessibilityService {
     private final ScrollCounter scrolls = new ScrollCounter();
     private int generation;
     private boolean loading;
+    private boolean loadFailed;
     private boolean connected;
     private boolean timerArmed;
     private final Runnable afterScroll = this::dispatchScroll;
@@ -184,7 +187,7 @@ public final class DropService extends AccessibilityService {
     private void trigger(int limit) {
         timerArmed = false;
         handler.removeCallbacksAndMessages(null);
-        scrolls.reset(SystemClock.uptimeMillis());
+        scrolls.resetCount(SystemClock.uptimeMillis());
         if (!allowed() || review != null || loading) {
             if (settings.interrupted()) restartSession();
             schedule();
@@ -197,6 +200,7 @@ public final class DropService extends AccessibilityService {
         Decks.run(this, db -> db.next(source), card -> {
             if (generation != request) return;
             loading = false;
+            loadFailed = false;
             if (card == null || !allowed()) {
                 schedule();
                 return;
@@ -205,26 +209,36 @@ public final class DropService extends AccessibilityService {
             review = new Review(theme, card, true, limit, () -> {
                 review = null;
                 long now = SystemClock.uptimeMillis();
-                scrolls.reset(now);
+                scrolls.resetCount(now);
                 if (settings.interrupted()) restartSession();
                 else if (eligibleApp()) scrolls.resume(now);
                 schedule();
-            }, this::error);
+            }, message -> deckError(source, message));
             try {
                 review.show();
             } catch (WindowManager.BadTokenException e) {
                 review = null;
-                error("Cannot show cards. Reconnect RecallDrop in Accessibility.");
+                pauseWithError("Cannot show cards. Reconnect RecallDrop in Accessibility.");
             }
         }, message -> {
-            if (request == generation) {
-                loading = false;
-                error("Check your deck in RecallDrop. " + message);
-            }
+            if (request != generation) return;
+            loading = false;
+            if (!loadFailed) deckError(source, message);
+            loadFailed = true;
+            schedule();
         });
     }
 
-    private void error(String message) {
+    private void deckError(int source, String message) {
+        if (source != Card.ANKI || checkSelfPermission(Anki.PERMISSION) != PackageManager.PERMISSION_GRANTED) {
+            pauseWithError(message);
+            return;
+        }
+        // Never repeat an uncertain grade. The next ordinary trigger reads a fresh due card.
+        Toast.makeText(this, message + " Will check again next review.", Toast.LENGTH_LONG).show();
+    }
+
+    private void pauseWithError(String message) {
         settings.setRunning(false);
         Toast.makeText(this, "Reviews paused. " + message, Toast.LENGTH_LONG).show();
     }

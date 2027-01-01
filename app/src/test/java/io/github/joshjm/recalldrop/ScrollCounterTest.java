@@ -48,7 +48,7 @@ public class ScrollCounterTest {
             for (int i = 1; i <= swipes; i++) assertEquals(i == 5, counter.accept(i * 1000, 5, i));
             long timer = swipes * 1000L + 100;
             if (swipes == 5) assertTrue(counter.delay(timer) > 0);
-            counter.reset(timer);
+            counter.resetCount(timer);
             assertEquals(0, counter.delay(timer));
             for (int i = 1; i <= 5; i++) assertEquals(i == 5, counter.accept(timer + i * 1000, 5, i));
         }
@@ -86,5 +86,67 @@ public class ScrollCounterTest {
         assertEquals(-1, ScrollCounter.pageIndex(false, 5, 5, 9, 50));
         assertEquals(-1, ScrollCounter.pageIndex(true, 5, 5, 5, 5));
         assertEquals(5, ScrollCounter.pageIndex(true, 5, -1, -1, 50));
+    }
+
+    @Test public void aListCanScrollWithoutChangingItsVisibleItemIndex() {
+        ScrollCounter counter = new ScrollCounter();
+        counter.reset(0);
+        for (int i = 1; i <= 5; i++) {
+            int page = ScrollCounter.pageIndex(false, 1, 1, 1, 50_000);
+            assertEquals(i == 5, counter.accept(i * 1000, 5, page));
+        }
+    }
+
+    @Test public void aListAndPagerReportingTheSameSwipeCountOnceInEitherOrder() {
+        for (boolean listFirst : new boolean[]{true, false}) {
+            ScrollCounter counter = new ScrollCounter();
+            counter.reset(0);
+            for (int i = 1; i <= 5; i++) {
+                long t = 500 + i * 490L;
+                assertEquals(i == 5, counter.accept(t, 5, listFirst ? -1 : i));
+                assertFalse(counter.accept(t + 245, 5, listFirst ? i : -1));
+            }
+        }
+    }
+
+    @Test public void intermediatePageIndicesAreOneSwipeButTheNextSwipeStillCounts() {
+        ScrollCounter counter = new ScrollCounter();
+        counter.reset(0);
+        for (int i = 0; i <= 6; i++) assertFalse(counter.accept(1000 + i * 36, 2, i + 1));
+        assertTrue(counter.accept(1490, 2, 8));
+    }
+
+    @Test public void aPageReportedAgainAfterReviewIsNotANewSwipe() {
+        ScrollCounter counter = new ScrollCounter();
+        counter.reset(0);
+        assertTrue(counter.accept(1000, 1, 6));
+        assertFalse(counter.accept(1050, 1, 7));
+        counter.resetCount(2000);
+        counter.resume(2000);
+        assertFalse(counter.accept(2700, 1, 7));
+        assertTrue(counter.accept(2800, 1, 8));
+        counter.reset(3000);
+        assertTrue(counter.accept(4000, 1, 8));
+    }
+
+    @Test public void aFlingBehindTheCardNeedsANewBurstOrSustainedScrolling() {
+        for (boolean continuous : new boolean[]{false, true}) {
+            ScrollCounter counter = new ScrollCounter();
+            counter.reset(0);
+            assertTrue(counter.accept(1000, 1, -1));
+            counter.resetCount(3000);
+            counter.resume(3000);
+            for (int t = 3050; t < 5700; t += 90) assertFalse(counter.accept(t, 1, -1));
+            if (continuous) {
+                int triggers = 0;
+                for (int t = 5700; t < 9500; t += 90) {
+                    if (counter.accept(t, 1, -1)) triggers++;
+                }
+                assertEquals(1, triggers);
+                assertEquals(0, counter.delay(9500));
+            } else {
+                assertTrue(counter.accept(6000, 1, -1));
+            }
+        }
     }
 }

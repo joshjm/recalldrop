@@ -12,6 +12,7 @@ final class ScrollCounter {
     private long deadline;
     private int count;
     private int lastPage;
+    private boolean afterReview;
     private final ScrollRamp ramp = new ScrollRamp();
     private ScrollRamp.Mode mode = ScrollRamp.Mode.OFF;
     private int cards = 1;
@@ -23,14 +24,23 @@ final class ScrollCounter {
 
     void suspend() { ramp.suspend(); }
 
-    void resume(long now) { ramp.resume(now); }
+    void resume(long now) {
+        ramp.resume(now);
+        afterReview = true;
+    }
 
     int cards() { return cards; }
 
     void reset(long now) {
+        lastPage = -1;
+        resetCount(now);
+    }
+
+    // A card doesn't change the underlying page. Keep its identity, not its swipe count.
+    void resetCount(long now) {
         count = 0;
         started = lastCounted = lastEvent = now;
-        lastPage = -1;
+        afterReview = false;
         deadline = 0;
         cards = 1;
     }
@@ -42,8 +52,9 @@ final class ScrollCounter {
     }
 
     static int pageIndex(boolean pager, int current, int from, int to, int total) {
-        if (total < 2) return -1;
-        if (pager && current >= 0 && current < total) return current;
+        // A scrolling list can report the same visible item for many different swipes.
+        if (!pager || total < 2) return -1;
+        if (current >= 0 && current < total) return current;
         return from == to && from >= 0 && from < total ? from : -1;
     }
 
@@ -54,21 +65,21 @@ final class ScrollCounter {
             count = 0;
             lastPage = -1;
         }
+        int previous = lastPage;
+        if (page >= 0) {
+            lastPage = page;
+            if (deadline == 0 && (page == previous || (previous == -1 && page == 0))) return false;
+        }
         long gap = now - lastEvent;
         lastEvent = now;
-        if (deadline != 0) return false;
-        if (page >= 0) {
-            // Scrolled and selected can both describe the same page. Establish a
-            // baseline for the initial layout without counting its first page.
-            int previous = lastPage;
-            lastPage = page;
-            if (page == previous || (previous == -1 && (page == 0 || now - started < INITIAL_LAYOUT))) return false;
-            if (previous == -1 && count > 0 && now - lastCounted < SETTLE) return false;
-        } else {
-            if (now - started < INITIAL_LAYOUT) return false;
-            // Distinct bursts can be faster than one second. Treat tightly
-            // spaced animation frames as one fling, with a bounded fallback.
-            if (count > 0 && gap < BURST_GAP && now - lastCounted < CONTINUOUS_GAP) return false;
+        if (deadline != 0 || now - started < INITIAL_LAYOUT) return false;
+        // One gesture can move a list and select several intermediate pager indices.
+        if (count > 0 && now - lastCounted < SETTLE) return false;
+        if (gap < BURST_GAP && (count > 0 || afterReview)) {
+            // A fling can continue behind a card. Let its tail settle, but still
+            // count a continuously moving feed if it never goes quiet.
+            if (count == 0 && now - started < MAX_WAIT) lastCounted = now;
+            if (now - lastCounted < CONTINUOUS_GAP) return false;
         }
         lastCounted = now;
         if (mode != ScrollRamp.Mode.OFF) ramp.swipe(now);

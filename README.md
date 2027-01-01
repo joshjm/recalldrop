@@ -126,12 +126,24 @@ excluded apps and time spent answering don't count. The pace resets after
 five minutes without scrolling, on lock, call or pause, or when you change
 the intensity or scroll count. Progress is kept in memory only.
 
-**Missing swipes?** Check that automatic reviews are on, the selected deck
-has due cards and the app isn't excluded. RecallDrop counts distinct page
-changes when the app reports them, and estimates swipes from bursts of
-scroll events otherwise. A long fling or a fast series of swipes may not
-match the count exactly. Some feeds, including Instagram Reels, may not
-report either signal. Set **Timer** alongside **Scrolling** for a backup.
+### If cards stop or appear too often
+
+**No cards?** Check that the selected deck has due cards and the app isn't
+excluded. If an earlier version paused reviews, tap **Start reviews**.
+If Android reconnects the accessibility service while you stay in the same
+app, go Home and return. RecallDrop waits for Android to identify the
+foreground app so it can respect exclusions.
+
+**Missing swipes?** RecallDrop counts page changes when an app reports them
+and estimates swipes from bursts of movement in lists. Some feeds, including
+Instagram Reels, may not report either signal. Set **Timer** alongside
+**Scrolling** for a backup.
+
+**Two cards together?** A label like **1 of 2** means Anti-brainrot is
+showing a group. Turn it off for one card per trigger. Outside a group,
+RecallDrop combines closely spaced list and page events from the same
+swipe and ignores a repeat of the same page after a card closes. Long
+flings and very rapid swipes are still estimates.
 
 ### Add your own cards
 
@@ -168,6 +180,11 @@ AnkiDroid** and grant database access. RecallDrop gets the next due card from
 the selected deck. Ratings go back to AnkiDroid's scheduler, not to a local
 copy. Import cards in AnkiDroid. RecallDrop can copy just the media from
 the same `.apkg` file.
+
+If AnkiDroid is temporarily unavailable, RecallDrop checks for a due card
+again at the next timer or scroll trigger. It never retries a failed rating
+automatically. If the problem persists, open AnkiDroid, check the selected
+deck and confirm that RecallDrop still has database access.
 
 AnkiDroid reviews use the deck's HTML and note-type CSS, including furigana
 above kanji, highlights, expandable notes, dark-mode styles and inline
