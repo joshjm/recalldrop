@@ -114,23 +114,26 @@ public final class DropService extends AccessibilityService {
             }
             if (!systemPane && !Objects.equals(app, foreground)) {
                 // Opening a list can emit layout scrolls before the user touches it.
-                scrolls.reset(SystemClock.elapsedRealtime());
+                scrolls.reset(SystemClock.uptimeMillis());
                 handler.removeCallbacks(afterScroll);
                 foreground = app;
             }
             if (!allowed()) reset();
             else if (!loading && review == null && !timerArmed) schedule();
-        } else if (event.getEventType() == AccessibilityEvent.TYPE_VIEW_SCROLLED
-                && settings.scroll() != 0 && app != null && app.equals(foreground)
-                && review == null && !loading && allowed()) {
-            if (scrolls.accept(SystemClock.elapsedRealtime(), Settings.SCROLLS[settings.scroll()])) {
-                dispatchScroll();
-            }
+        } else if (app != null && app.equals(foreground) && review == null && !loading) {
+            int threshold = settings.interval(false);
+            if (threshold == 0) return;
+            boolean pager = ScrollCounter.isPager(String.valueOf(event.getClassName()));
+            int page = ScrollCounter.pageIndex(pager, event.getCurrentItemIndex(), event.getFromIndex(),
+                    event.getToIndex(), event.getItemCount());
+            boolean pageSelected = event.getEventType() == AccessibilityEvent.TYPE_VIEW_SELECTED && pager && page >= 0;
+            if (event.getEventType() != AccessibilityEvent.TYPE_VIEW_SCROLLED && !pageSelected) return;
+            if (allowed() && scrolls.accept(event.getEventTime(), threshold, page)) dispatchScroll();
         }
     }
 
     private void dispatchScroll() {
-        long delay = scrolls.delay(SystemClock.elapsedRealtime());
+        long delay = scrolls.delay(SystemClock.uptimeMillis());
         if (delay > 0) handler.postDelayed(afterScroll, delay);
         else trigger();
     }
@@ -138,7 +141,7 @@ public final class DropService extends AccessibilityService {
     private void schedule() {
         handler.removeCallbacks(timer);
         timerArmed = false;
-        int seconds = Settings.SECONDS[settings.timer()];
+        int seconds = settings.interval(true);
         // PHONE_STATE can report idle before audio returns to normal. Arm the
         // timer now; trigger() still checks calls and lock state before showing.
         if (seconds > 0 && eligibleApp()) {
@@ -152,7 +155,7 @@ public final class DropService extends AccessibilityService {
         if (!connected || !settings.running()) foreground = null;
         generation++;
         loading = false;
-        scrolls.reset(SystemClock.elapsedRealtime());
+        scrolls.reset(SystemClock.uptimeMillis());
         if (review != null) review.dismiss();
         schedule();
     }
@@ -160,7 +163,7 @@ public final class DropService extends AccessibilityService {
     private void trigger() {
         timerArmed = false;
         handler.removeCallbacksAndMessages(null);
-        scrolls.reset(SystemClock.elapsedRealtime());
+        scrolls.reset(SystemClock.uptimeMillis());
         if (!allowed() || review != null || loading) {
             schedule();
             return;
@@ -178,7 +181,7 @@ public final class DropService extends AccessibilityService {
             Context theme = new ContextThemeWrapper(this, R.style.Theme_RecallDrop);
             review = new Review(theme, card, true, () -> {
                 review = null;
-                scrolls.reset(SystemClock.elapsedRealtime());
+                scrolls.reset(SystemClock.uptimeMillis());
                 schedule();
             }, this::error);
             try {

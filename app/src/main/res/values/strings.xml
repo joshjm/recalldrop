@@ -5,5 +5,6 @@
     <string name="add_cards">Add cards</string>
     <string name="unavailable">Deck unavailable</string>
     <string name="autoplay">Autoplay each side</string>
-    <string name="service_description">Shows review cards over other apps. Uses app names and scroll events to time cards and respect your exclusions. Does not read screen contents, tap controls, save usage history or send data anywhere. Pause in RecallDrop or on any card.</string>
+    <string name="pause_media">Pause background media</string>
+    <string name="service_description">Shows review cards over other apps. Uses app names, scroll events and page changes to time cards and respect your exclusions. Does not read screen contents, tap controls, save usage history or send data anywhere. Pause in RecallDrop or on any card.</string>
 </resources>

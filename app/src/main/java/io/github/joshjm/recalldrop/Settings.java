@@ -14,10 +14,10 @@ import java.util.Set;
 
 final class Settings {
     static final String RUNNING = "running", SOURCE = "source", TIMER = "timer", SCROLL = "scroll",
-            EXCLUDED = "excluded", MEDIA = "media", AUTOPLAY = "autoplay";
+            EXCLUDED = "excluded", MEDIA = "media", AUTOPLAY = "autoplay", PAUSE_MEDIA = "pause_media";
+    private static final String CUSTOM_SECONDS = "custom_seconds", CUSTOM_SCROLLS = "custom_scrolls";
+    static final int CUSTOM = -1;
     static final int[] SECONDS = {0, 15, 60, 300, 600, 900, 1800, 3600};
-    static final String[] TIMES = {"Off", "15 seconds", "1 minute", "5 minutes", "10 minutes",
-            "15 minutes", "30 minutes", "1 hour"};
     static final int[] SCROLLS = {0, 1, 5, 10, 20, 50, 100};
 
     final SharedPreferences prefs;
@@ -29,10 +29,25 @@ final class Settings {
     }
 
     int source() { return prefs.getInt(SOURCE, Card.SAMPLE); }
-    int timer() { return prefs.getInt(TIMER, 4); }
-    int scroll() { return prefs.getInt(SCROLL, 0); }
+    int selection(boolean timer) { return prefs.getInt(timer ? TIMER : SCROLL, timer ? 4 : 0); }
+
+    int interval(boolean timer) {
+        int index = selection(timer);
+        if (index == CUSTOM) return prefs.getInt(timer ? CUSTOM_SECONDS : CUSTOM_SCROLLS, 0);
+        return (timer ? SECONDS : SCROLLS)[index];
+    }
+
+    void setInterval(boolean timer, int index, int customValue) {
+        // Keep the original keys as preset indexes. A custom value lives in its own key.
+        SharedPreferences.Editor edit = prefs.edit().putInt(timer ? TIMER : SCROLL, index);
+        if (index == CUSTOM) edit.putInt(timer ? CUSTOM_SECONDS : CUSTOM_SCROLLS, customValue);
+        if (index == 0 && interval(!timer) == 0) edit.putBoolean(RUNNING, false);
+        edit.apply();
+    }
+
     boolean running() { return prefs.getBoolean(RUNNING, false); }
     boolean autoplay() { return prefs.getBoolean(AUTOPLAY, true); }
+    boolean pauseMedia() { return prefs.getBoolean(PAUSE_MEDIA, true); }
     Set<String> excluded() { return prefs.getStringSet(EXCLUDED, Collections.emptySet()); }
     String media() { return prefs.getString(MEDIA, null); }
 

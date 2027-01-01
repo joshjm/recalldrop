@@ -1,29 +1,55 @@
 package io.github.joshjm.recalldrop;
 
 final class ScrollCounter {
-    private static final int GAP = 800;
-    private static final int CONTINUOUS_GAP = 1000;
+    private static final int INITIAL_LAYOUT = 500;
+    private static final int BURST_GAP = 200;
+    private static final int CONTINUOUS_GAP = 1700;
     private static final int SETTLE = 350;
     private static final int MAX_WAIT = 2000;
     private long lastCounted;
+    private long started;
     private long lastEvent;
     private long deadline;
     private int count;
+    private int lastPage;
 
     void reset(long now) {
         count = 0;
-        lastCounted = now;
-        lastEvent = now;
+        started = lastCounted = lastEvent = now;
+        lastPage = -1;
         deadline = 0;
     }
 
-    boolean accept(long now, int threshold) {
-        if (threshold == 0) return false;
+    static boolean isPager(String type) {
+        return "androidx.viewpager.widget.ViewPager".equals(type)
+                || "androidx.viewpager2.widget.ViewPager2".equals(type)
+                || "android.support.v4.view.ViewPager".equals(type);
+    }
+
+    static int pageIndex(boolean pager, int current, int from, int to, int total) {
+        if (total < 2) return -1;
+        if (pager && current >= 0 && current < total) return current;
+        return from == to && from >= 0 && from < total ? from : -1;
+    }
+
+    boolean accept(long now, int threshold, int page) {
+        if (threshold == 0 || now < started) return false;
         long gap = now - lastEvent;
         lastEvent = now;
-        if (deadline != 0 || now - lastCounted < GAP) return false;
-        // A fling produces many frames. Even without a break, count bounded stretches of motion.
-        if (count > 0 && gap < SETTLE && now - lastCounted < CONTINUOUS_GAP) return false;
+        if (deadline != 0) return false;
+        if (page >= 0) {
+            // Scrolled and selected can both describe the same page. Establish a
+            // baseline for the initial layout without counting its first page.
+            int previous = lastPage;
+            lastPage = page;
+            if (page == previous || (previous == -1 && (page == 0 || now - started < INITIAL_LAYOUT))) return false;
+            if (previous == -1 && count > 0 && now - lastCounted < SETTLE) return false;
+        } else {
+            if (now - started < INITIAL_LAYOUT) return false;
+            // Distinct bursts can be faster than one second. Treat tightly
+            // spaced animation frames as one fling, with a bounded fallback.
+            if (count > 0 && gap < BURST_GAP && now - lastCounted < CONTINUOUS_GAP) return false;
+        }
         lastCounted = now;
         if (++count < threshold) return false;
         deadline = now + MAX_WAIT;

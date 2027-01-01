@@ -6,16 +6,26 @@ import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.os.Bundle;
+import android.text.InputType;
 import android.view.accessibility.AccessibilityManager;
+import android.view.inputmethod.EditorInfo;
+import android.widget.ArrayAdapter;
+import android.widget.EditText;
 import android.widget.LinearLayout;
+import android.widget.RadioButton;
+import android.widget.ScrollView;
+import android.widget.Spinner;
 import android.widget.TextView;
 
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
+import androidx.appcompat.app.AlertDialog;
 
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.materialswitch.MaterialSwitch;
+
+import java.util.Locale;
 
 public final class MainActivity extends Page {
     private boolean active;
@@ -106,28 +116,35 @@ public final class MainActivity extends Page {
                 render();
             } else setup();
         }), 10);
-        body.addView(ui.option("Timer", Settings.TIMES[settings.timer()], () -> chooseTrigger(true)));
-        body.addView(ui.option("Scrolling", scrollOptions()[settings.scroll()], () -> chooseTrigger(false)));
+        body.addView(ui.option("Timer", ReviewInterval.label(true, settings.interval(true)), () -> chooseTrigger(true)));
+        body.addView(ui.option("Scrolling", ReviewInterval.label(false, settings.interval(false)), () -> chooseTrigger(false)));
         int excluded = settings.excluded().size();
         body.addView(ui.option("Excluded apps", excluded == 0 ? "Choose where to hide cards" : excluded + " excluded",
                 () -> startActivity(new Intent(this, ExclusionsActivity.class))));
         ui.divider(body);
         ui.add(body, ui.heading("Audio and images"), 22);
-        MaterialSwitch auto = new MaterialSwitch(this);
-        auto.setText(R.string.autoplay);
-        auto.setTextSize(17);
-        auto.setTextColor(getColor(R.color.ink));
-        auto.setMinHeight(ui.dp(56));
-        auto.setChecked(settings.autoplay());
-        auto.setOnCheckedChangeListener((button, checked) ->
-                settings.prefs.edit().putBoolean(Settings.AUTOPLAY, checked).apply());
-        body.addView(auto);
+        audioSwitch(R.string.pause_media, Settings.PAUSE_MEDIA, settings.pauseMedia());
+        body.addView(ui.text("Ask other apps to pause while a card is open. Some players may keep playing.",
+                14, R.color.secondary_text));
+        audioSwitch(R.string.autoplay, Settings.AUTOPLAY, settings.autoplay());
         body.addView(ui.option("Media folder", "Find collection.media or copy media from .apkg",
                 () -> startActivity(new Intent(this, MediaActivity.class))));
         if (enabled) {
             ui.divider(body);
             body.addView(ui.option("Accessibility settings", "Manage RecallDrop access", this::openAccessibility));
         }
+    }
+
+    private void audioSwitch(int label, String preference, boolean checked) {
+        MaterialSwitch toggle = new MaterialSwitch(this);
+        toggle.setText(label);
+        toggle.setTextSize(17);
+        toggle.setTextColor(getColor(R.color.ink));
+        toggle.setMinHeight(ui.dp(56));
+        toggle.setChecked(checked);
+        toggle.setOnCheckedChangeListener((button, enabled) ->
+                settings.prefs.edit().putBoolean(preference, enabled).apply());
+        body.addView(toggle);
     }
 
     private void cards() {
@@ -182,35 +199,100 @@ public final class MainActivity extends Page {
                 .setNegativeButton("Cancel", null).show();
     }
 
-    private String[] scrollOptions() {
-        String[] choices = new String[Settings.SCROLLS.length];
-        choices[0] = "Off";
-        choices[1] = "After 1 scroll";
-        for (int i = 2; i < choices.length; i++) choices[i] = "After " + Settings.SCROLLS[i] + " scrolls";
-        return choices;
+    private void chooseTrigger(boolean timer) {
+        int[] presets = timer ? Settings.SECONDS : Settings.SCROLLS;
+        int selected = settings.selection(timer);
+        ScrollView scroll = new ScrollView(this);
+        LinearLayout choices = ui.column(16);
+        scroll.addView(choices);
+        AlertDialog dialog = new MaterialAlertDialogBuilder(this)
+                .setTitle(timer ? "Time between cards" : "Scrolls between cards")
+                .setView(scroll).setNegativeButton("Cancel", null).create();
+        String custom = selected == Settings.CUSTOM
+                ? "Custom: " + ReviewInterval.label(timer, settings.interval(timer)) : "Custom…";
+        for (int i = Settings.CUSTOM; i < presets.length; i++) {
+            int index = i;
+            RadioButton option = new RadioButton(this);
+            option.setText(index == Settings.CUSTOM ? custom : ReviewInterval.label(timer, presets[index]));
+            option.setTextSize(16);
+            option.setMinHeight(ui.dp(48));
+            option.setPaddingRelative(ui.dp(8), ui.dp(4), ui.dp(8), ui.dp(4));
+            option.setChecked(selected == index);
+            option.setOnClickListener(v -> {
+                dialog.dismiss();
+                if (index == Settings.CUSTOM) {
+                    customTrigger(timer);
+                    return;
+                }
+                settings.setInterval(timer, index, 0);
+                if (index == 0 && settings.interval(!timer) == 0) {
+                    message("Reviews paused. Turn on a timer or scrolling to start.");
+                }
+                render();
+            });
+            choices.addView(option);
+            if (!timer && index == Settings.CUSTOM) {
+                TextView help = ui.text("Scroll counts are estimates. For feeds that miss swipes, like Instagram Reels, "
+                        + "set a timer too. Check reviews are on, cards are due and the app isn't excluded.",
+                        14, R.color.secondary_text);
+                help.setPadding(ui.dp(8), ui.dp(4), ui.dp(8), ui.dp(8));
+                choices.addView(help);
+            }
+        }
+        dialog.show();
     }
 
-    private void chooseTrigger(boolean timer) {
-        MaterialAlertDialogBuilder dialogBuilder = new MaterialAlertDialogBuilder(this);
-        if (timer) dialogBuilder.setTitle("Time between cards");
-        else {
-            LinearLayout title = ui.column(20);
-            title.addView(ui.text("Scrolls between cards", 21, R.color.ink));
-            ui.add(title, ui.text("Some feeds, including Instagram Reels, may not report scrolls. "
-                    + "Set a timer as backup. Check reviews are on, cards are due and the app isn't excluded.",
-                    14, R.color.secondary_text), 8);
-            dialogBuilder.setCustomTitle(title);
+    private void customTrigger(boolean timer) {
+        int current = settings.interval(timer);
+        ReviewInterval unit = ReviewInterval.unitFor(timer, current);
+        ScrollView scroll = new ScrollView(this);
+        LinearLayout fields = ui.column(16);
+        scroll.addView(fields);
+        EditText value = new EditText(this);
+        value.setInputType(InputType.TYPE_CLASS_NUMBER);
+        value.setSingleLine();
+        value.setImeOptions(EditorInfo.IME_ACTION_DONE);
+        value.setHint(timer ? "Duration" : "Number of scrolls");
+        value.setMinHeight(ui.dp(52));
+        if (current > 0) {
+            value.setText(String.format(Locale.getDefault(), "%d", current / unit.multiplier));
+            value.setSelectAllOnFocus(true);
         }
-        dialogBuilder.setSingleChoiceItems(timer ? Settings.TIMES : scrollOptions(),
-                timer ? settings.timer() : settings.scroll(), (dialog, which) -> {
-                    if (which == 0 && (timer ? settings.scroll() : settings.timer()) == 0) {
-                        settings.setRunning(false);
-                        message("Reviews paused. Turn on a timer or scrolling to start.");
-                    }
-                    settings.prefs.edit().putInt(timer ? Settings.TIMER : Settings.SCROLL, which).apply();
-                    dialog.dismiss();
-                    render();
-                }).setNegativeButton("Cancel", null).show();
+        boolean inline = timer && getResources().getConfiguration().screenWidthDp >= 540;
+        LinearLayout inputs = inline ? ui.row() : fields;
+        if (inline) {
+            fields.addView(inputs);
+            ui.share(inputs, value);
+        } else {
+            fields.addView(value);
+        }
+        Spinner units = new Spinner(this);
+        if (timer) {
+            units.setContentDescription("Time unit");
+            units.setMinimumHeight(ui.dp(48));
+            units.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item,
+                    new String[]{"Seconds", "Minutes", "Hours"}));
+            units.setSelection(unit.ordinal());
+            if (inline) ui.share(inputs, units);
+            else ui.add(fields, units, 8);
+        }
+        ui.add(fields, ui.text(timer ? "1 second to 24 hours" : "1 to 10,000 scrolls",
+                14, R.color.secondary_text), 8);
+        AlertDialog dialog = new MaterialAlertDialogBuilder(this)
+                .setTitle(timer ? "Custom timer" : "Custom scroll count")
+                .setView(scroll).setNegativeButton("Cancel", null).setPositiveButton("Save", null).show();
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            ReviewInterval selected = timer ? ReviewInterval.values()[units.getSelectedItemPosition()] : unit;
+            try {
+                int amount = selected.parse(value.getText().toString());
+                settings.setInterval(timer, Settings.CUSTOM, amount);
+                dialog.dismiss();
+                render();
+            } catch (IllegalArgumentException e) {
+                value.requestFocus();
+                value.setError(e.getMessage());
+            }
+        });
     }
 
     private boolean accessibilityEnabled() {
@@ -222,7 +304,7 @@ public final class MainActivity extends Page {
     }
 
     private void setup() {
-        if (settings.timer() == 0 && settings.scroll() == 0) {
+        if (settings.interval(true) == 0 && settings.interval(false) == 0) {
             message("Choose a timer or scroll count first.");
         } else if (settings.needsPhoneAccess()) {
             new MaterialAlertDialogBuilder(this).setTitle("Stay quiet during calls")

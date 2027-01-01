@@ -73,12 +73,18 @@ Android may restrict accessibility services for apps installed from a file.
 Review the app and the permissions first. Only enable the service if you trust
 the app and your device permits it. Manual reviews work without the service.
 
-**No cards while scrolling?** Check that automatic reviews are on, the
-selected deck has due cards and the app isn't excluded. RecallDrop counts
-stretches of movement rather than every frame of a swipe. Some screens,
-including feeds and Reels in Instagram, may not send Android scroll events.
-Set **Timer** alongside **Scrolling** for a backup. It stays off if you
-choose **Off**.
+**Choose your own pace.** Tap **Timer → Custom** for a whole number of
+seconds, minutes or hours (1 second to 24 hours). **Scrolling → Custom**
+accepts 1 to 10,000 scrolls. Tap **Save** to apply the value or **Cancel**
+to keep the previous setting. Existing presets still work. Turning both
+triggers off pauses reviews; choosing a new interval doesn't restart them.
+
+**Missing swipes?** Check that automatic reviews are on, the selected deck
+has due cards and the app isn't excluded. RecallDrop counts distinct page
+changes when the app reports them, and estimates swipes from bursts of
+scroll events otherwise. A long fling or a fast series of swipes may not
+match the count exactly. Some feeds, including Instagram Reels, may not
+report either signal. Set **Timer** alongside **Scrolling** for a backup.
 
 ### Add your own cards
 
@@ -156,9 +162,17 @@ speaker for **Replay**, even with autoplay off. Playback uses Android media
 volume and stops on reveal, dismissal or call interruption. If you hear nothing, check media
 volume, audio output, the selected folder and Android codec support.
 
+**Pause background media** is on by default. RecallDrop requests temporary
+Android audio focus for the whole review, including silent cards, and gives
+it back when the card closes. Other players decide whether to pause and
+resume. RecallDrop never sends a global play or pause command. Turn this
+setting off to request focus only during card audio, allowing other players
+to lower their volume instead.
+
 ## Privacy and limits
 
-- The accessibility service uses foreground app identifiers and scroll events.
+- The accessibility service uses foreground app identifiers, scroll events
+  and page selection indexes from recognized pagers.
   It doesn't retrieve window contents, perform gestures or store an app usage
   history. The app has no Internet permission. The Android folder picker grants
   read access to the selected folder; **Unlink folder** releases it. Deck

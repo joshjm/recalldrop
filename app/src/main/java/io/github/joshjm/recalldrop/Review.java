@@ -114,7 +114,7 @@ final class Review {
         dialog.setContentView(sheet);
         dialog.setOnDismissListener(d -> {
             handler.removeCallbacksAndMessages(null);
-            audio.stop();
+            audio.close();
             destroyWebView();
             closed.run();
         });
@@ -133,6 +133,7 @@ final class Review {
     void show() {
         dialog.getWindow().setLayout(width, -2);
         dialog.show();
+        audio.beginReview();
         render(false);
         monitor();
     }
@@ -153,7 +154,7 @@ final class Review {
 
     private void render(boolean answer) {
         int request = ++generation;
-        audio.stop();
+        audio.stopClip();
         content.removeAllViews();
         media.removeAllViews();
         replay.setVisibility(View.GONE);
@@ -244,11 +245,11 @@ final class Review {
         List<String> available = new ArrayList<>(sounds);
         available.retainAll(files.keySet());
         if (!available.isEmpty()) {
-            replay.setOnClickListener(v -> audio.play(available, files));
+            replay.setOnClickListener(v -> audio.play(available, files, true));
             replay.setVisibility(View.VISIBLE);
             audioStatus.setVisibility(View.GONE);
             ui.add(media, audioStatus, 4);
-            if (settings.autoplay()) audio.play(available, files);
+            if (settings.autoplay()) audio.play(available, files, false);
         }
         if (problem != null) linkMedia(problem);
         if (answer) showGrades();
@@ -323,7 +324,7 @@ final class Review {
     }
 
     void dismiss() {
-        audio.stop();
+        audio.close();
         dialog.dismiss();
     }
 }
