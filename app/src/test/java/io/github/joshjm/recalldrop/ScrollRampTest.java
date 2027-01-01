@@ -97,6 +97,21 @@ public class ScrollRampTest {
         assertEquals(1, counter.cards());
     }
 
+    @Test public void emptyLookupsAndRepeatedHostAnnouncementsDoNotFreezeActiveProgress() {
+        ScrollCounter counter = new ScrollCounter();
+        counter.startSession(INTENSE);
+        counter.reset(0);
+        for (int i = 0; i <= 12; i++) {
+            long time = 1000 + i * 11_000L;
+            assertTrue(counter.accept(time, 1, -1));
+            assertEquals(i == 12 ? 2 : 1, counter.cards());
+            counter.resetCount(time);
+            counter.suspend();
+            counter.resumeSession(time + 1000);
+            counter.resumeSession(time + 5500);
+        }
+    }
+
     @Test public void burstEndsWhenEmptyOrAtLimitAndNeverRepeatsTheSameCard() {
         Card first = new Card(1, 0, "front", "back", 0);
         ReviewBurst burst = new ReviewBurst(3, first);

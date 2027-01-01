@@ -4,6 +4,7 @@
     <string name="restore_anki">Select AnkiDroid below to restore access.</string>
     <string name="add_cards">Add cards</string>
     <string name="unavailable">Deck unavailable</string>
+    <string name="retry_deck">Check deck again</string>
     <string name="autoplay">Autoplay each side</string>
     <string name="pause_media">Pause background media</string>
     <string name="brave_pages">Count Brave page changes</string>

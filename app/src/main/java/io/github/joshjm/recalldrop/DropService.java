@@ -9,26 +9,37 @@ import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import android.media.AudioManager;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
 import android.telephony.TelephonyManager;
 import android.view.ContextThemeWrapper;
+import android.view.WindowInsets;
 import android.view.WindowManager;
 import android.view.accessibility.AccessibilityEvent;
 import android.widget.Toast;
 
+import androidx.annotation.RequiresApi;
 import androidx.core.content.ContextCompat;
 import androidx.core.view.accessibility.AccessibilityEventCompat;
 
 import java.util.Objects;
 
+import static io.github.joshjm.recalldrop.Diagnostics.trace;
+import static io.github.joshjm.recalldrop.Trace.Event;
+import static io.github.joshjm.recalldrop.Trace.Reason;
+import static io.github.joshjm.recalldrop.Trace.Signal;
+import static io.github.joshjm.recalldrop.Trace.Trigger;
+
 public final class DropService extends AccessibilityService {
-    private enum Pane { NONE, SYSTEM, CALL }
+    private enum Pane { NONE, SYSTEM, CALL, SHADE }
+    private enum Shade { UNKNOWN, CLOSED, OPEN }
 
     private static final String SYSTEM_UI = "com.android.systemui";
     private static final String VOLUME_DIALOG = "com.android.systemui.volume.VolumeDialogImpl$CustomDialog";
+    private static final String NEW_VOLUME_DIALOG = "com.android.systemui.volume.dialog.VolumeDialog";
     private static final int PANE_CHANGE = AccessibilityEventCompat.CONTENT_CHANGE_TYPE_PANE_APPEARED
             | AccessibilityEventCompat.CONTENT_CHANGE_TYPE_PANE_DISAPPEARED;
     private Settings settings;
@@ -42,7 +53,8 @@ public final class DropService extends AccessibilityService {
                 || Settings.RUNNING.equals(key)) {
             restartSession();
         }
-        reset();
+        Diagnostics.settingsChanged(settings);
+        reset(Reason.SETTINGS);
     };
     private final BroadcastReceiver interruptions = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) {
@@ -53,11 +65,10 @@ public final class DropService extends AccessibilityService {
             if (pane == Pane.CALL && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
                     && TelephonyManager.ACTION_PHONE_STATE_CHANGED.equals(intent.getAction())
                     && TelephonyManager.EXTRA_STATE_IDLE.equals(intent.getStringExtra(TelephonyManager.EXTRA_STATE))) {
-                boolean shadeOpen = getSystemActions().stream()
-                        .anyMatch(action -> action.getId() == GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE);
-                pane = shadeOpen ? Pane.SYSTEM : Pane.NONE;
+                pane = shade() == Shade.OPEN ? Pane.SHADE : Pane.NONE;
             }
-            reset();
+            reset(Intent.ACTION_SCREEN_OFF.equals(intent.getAction()) ? Reason.LOCKED :
+                    Intent.ACTION_USER_PRESENT.equals(intent.getAction()) ? Reason.UNLOCK : Reason.CALL);
         }
     };
     private String foreground;
@@ -66,18 +77,24 @@ public final class DropService extends AccessibilityService {
     private final ScrollCounter scrolls = new ScrollCounter();
     private final BravePages brave = new BravePages();
     private final KeyboardWindow keyboard = new KeyboardWindow();
+    private final Runnable checkKeyboard = this::verifyKeyboard;
+    private int keyboardChecks;
     private boolean watchingBrave;
+    private Runnable cancelModeListener;
     private int generation;
     private boolean loading;
     private boolean loadFailed;
     private boolean connected;
     private boolean timerArmed;
+    private long checkingUntil;
+    private final Runnable checkPane = this::verifyPane;
     private final Runnable afterScroll = this::dispatchScroll;
-    private final Runnable timer = () -> trigger(1);
+    private final Runnable timer = () -> trigger(Trigger.TIMER, 1);
 
     @Override protected void onServiceConnected() {
         if (connected) return;
         connected = true;
+        Diagnostics.service(true);
         settings = new Settings(this);
         rules = settings.appRules();
         watchingBrave = (getServiceInfo().eventTypes & AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED) != 0;
@@ -87,10 +104,11 @@ public final class DropService extends AccessibilityService {
         filter.addAction(TelephonyManager.ACTION_PHONE_STATE_CHANGED);
         ContextCompat.registerReceiver(this, interruptions, filter, ContextCompat.RECEIVER_EXPORTED);
         restartSession();
-        reset();
+        reset(Reason.SERVICE);
     }
 
     private void restartSession() {
+        trace().event(Event.RAMP_RESET);
         scrolls.startSession(settings.ramp());
     }
 
@@ -99,8 +117,17 @@ public final class DropService extends AccessibilityService {
     }
 
     private void updateBraveEvents() {
-        boolean watch = connected && !loading && review == null && braveEnabled() && allowed();
+        boolean eligible = connected && !loading && review == null && braveEnabled() && eligibleApp();
+        Reason reason = eligible ? settings.interruption() : Reason.INTERRUPTED;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && reason == Reason.AUDIO_MODE) {
+            if (cancelModeListener == null) waitForNormalAudio();
+        } else if (cancelModeListener != null) {
+            cancelModeListener.run();
+            cancelModeListener = null;
+        }
+        boolean watch = reason == Reason.ELIGIBLE;
         if (watch == watchingBrave) return;
+        trace().event(watch ? Event.BROWSER_ON : Event.BROWSER_OFF);
         brave.reset();
         watchingBrave = watch;
         if (!connected) return;
@@ -110,18 +137,88 @@ public final class DropService extends AccessibilityService {
         setServiceInfo(info);
     }
 
+    // The idle phone broadcast can arrive before call audio is released. In
+    // scroll-only mode there may be no timer or window change to try again.
+    @RequiresApi(Build.VERSION_CODES.S)
+    private void waitForNormalAudio() {
+        AudioManager audio = getSystemService(AudioManager.class);
+        AudioManager.OnModeChangedListener listener = mode -> {
+            if (connected && mode == AudioManager.MODE_NORMAL) updateBraveEvents();
+        };
+        audio.addOnModeChangedListener(getMainExecutor(), listener);
+        cancelModeListener = () -> audio.removeOnModeChangedListener(listener);
+        if (audio.getMode() == AudioManager.MODE_NORMAL) handler.post(this::updateBraveEvents);
+    }
+
     private boolean eligibleApp() {
-        return connected && settings.running() && foreground != null && pane == Pane.NONE
-                && !foreground.equals(getPackageName()) && !foreground.equals(SYSTEM_UI)
-                && !foreground.equals("com.android.documentsui") && !foreground.equals("com.google.android.documentsui")
-                && !foreground.equals("android") && !foreground.endsWith(".permissioncontroller")
-                && rules.allows(foreground)
-                && !(keyboard.visible() && braveEnabled())
-                && !settings.needsPhoneAccess();
+        return eligibility() == Reason.ELIGIBLE;
+    }
+
+    private Reason eligibility() {
+        if (!connected) return Reason.SERVICE;
+        if (!settings.running()) return Reason.PAUSED;
+        if (foreground == null) return Reason.NO_FOREGROUND;
+        if (pane == Pane.CALL) return Reason.CALL;
+        if (pane == Pane.SHADE) return Reason.SHADE;
+        if (pane != Pane.NONE || foreground.equals(SYSTEM_UI) || foreground.equals("com.android.documentsui")
+                || foreground.equals("com.google.android.documentsui") || foreground.equals("android")
+                || foreground.endsWith(".permissioncontroller")) return Reason.SYSTEM;
+        if (foreground.equals(getPackageName())) return Reason.OWN_APP;
+        if (!rules.allows(foreground)) return Reason.APP_RULE;
+        if (keyboard.visible() && braveEnabled()) return Reason.KEYBOARD;
+        return settings.needsPhoneAccess() ? Reason.PHONE_PERMISSION : Reason.ELIGIBLE;
     }
 
     private boolean allowed() {
-        return eligibleApp() && !settings.interrupted();
+        return eligibleApp() && !settings.interrupted()
+                && (checkingUntil == 0 || review == null || review.focused());
+    }
+
+    private Shade shade() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return Shade.UNKNOWN;
+        var actions = getSystemActions();
+        if (actions.isEmpty()) return Shade.UNKNOWN;
+        return actions.stream().anyMatch(action -> action.getId() == GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE)
+                ? Shade.OPEN : Shade.CLOSED;
+    }
+
+    @Override public void onSystemActionsChanged() {
+        if (!connected || !settings.running() || Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return;
+        Shade state = shade();
+        if (state == Shade.OPEN && pane == Pane.NONE) {
+            pane = Pane.SHADE;
+            trace().event(Event.SHADE_OPEN);
+            reset(Reason.SHADE);
+        } else if (state == Shade.CLOSED && pane == Pane.SHADE) {
+            pane = Pane.NONE;
+            trace().event(Event.SHADE_CLOSED);
+            reset(Reason.SHADE);
+        }
+    }
+
+    // A heads-up alert and an opening shade can initially have the same window metadata.
+    // Hold new triggers until System UI has had time to publish the shade action.
+    private boolean checkingBanner(String type, int changes) {
+        if (pane != Pane.NONE || !"android.widget.FrameLayout".equals(type)
+                || (changes != 0 && changes != AccessibilityEventCompat.CONTENT_CHANGE_TYPE_PANE_APPEARED)
+                || !allowed() || (review != null && !review.focused()) || shade() != Shade.CLOSED) return false;
+        if (checkingUntil == 0) {
+            checkingUntil = SystemClock.uptimeMillis() + 1000;
+            handler.postAtTime(checkPane, checkingUntil);
+            trace().event(Event.PANE_CHECK);
+        }
+        return true;
+    }
+
+    private void verifyPane() {
+        checkingUntil = 0;
+        Shade state = shade();
+        if (state == Shade.CLOSED && (review == null || review.focused())) {
+            trace().event(Event.PANE_TRANSIENT);
+            return;
+        }
+        pane = state == Shade.OPEN ? Pane.SHADE : Pane.SYSTEM;
+        reset(state == Shade.OPEN ? Reason.SHADE : Reason.SYSTEM);
     }
 
     private boolean isInputMethod(String app) {
@@ -132,54 +229,93 @@ public final class DropService extends AccessibilityService {
         return ime != null && app.equals(ime.getPackageName());
     }
 
+    private void verifyKeyboard() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R || !connected || !braveEnabled()
+                || eligibility() != Reason.KEYBOARD || settings.needsPhoneAccess() || settings.interrupted()) return;
+        boolean shown = getSystemService(WindowManager.class).getCurrentWindowMetrics()
+                .getWindowInsets().isVisible(WindowInsets.Type.ime());
+        if (keyboard.closedByInsets(shown)) {
+            trace().event(Event.KEYBOARD_HIDDEN);
+            reset(Reason.KEYBOARD);
+        } else if (shown || ++keyboardChecks < 3) {
+            handler.postDelayed(checkKeyboard, 750);
+        } else {
+            trace().event(Event.KEYBOARD_UNCONFIRMED);
+        }
+    }
+
     @Override public void onAccessibilityEvent(AccessibilityEvent event) {
         if (!connected || !settings.running()) return;
         String app = event.getPackageName() == null ? null : event.getPackageName().toString();
         if (event.getEventType() == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
             brave.reset();
             String type = String.valueOf(event.getClassName());
-            if (review != null && getPackageName().equals(app) && "android.app.Dialog".equals(type)) return;
-            if (SYSTEM_UI.equals(app) && !event.isFullScreen() && VOLUME_DIALOG.equals(type) && allowed()) return;
+            if (review != null && getPackageName().equals(app)) {
+                if ("android.app.Dialog".equals(type)) return;
+                if (!event.isFullScreen() && event.getContentChangeTypes() == 0
+                        && "android.widget.FrameLayout".equals(type) && allowed()) {
+                    trace().event(Event.SELECTION_MENU);
+                    return;
+                }
+            }
+            boolean systemPane = SYSTEM_UI.equals(app) && !event.isFullScreen();
+            if (systemPane && (VOLUME_DIALOG.equals(type) || NEW_VOLUME_DIALOG.equals(type)) && allowed()) {
+                trace().event(Event.VOLUME_DIALOG);
+                return;
+            }
             // Keyboard panels belong to the host session, not to the keyboard's own activities.
             if (isInputMethod(app)) {
                 boolean wasVisible = keyboard.visible();
                 if (!keyboard.handle(type, event.getContentChangeTypes(), event.isFullScreen())) {
                     foreground = null;
-                    reset();
-                } else if (braveEnabled() && keyboard.visible() != wasVisible) reset();
+                    reset(Reason.KEYBOARD);
+                } else if (braveEnabled() && keyboard.visible() != wasVisible) reset(Reason.KEYBOARD);
                 return;
             }
             // A call banner or a departing lock-screen pane is not an app switch.
-            boolean systemPane = SYSTEM_UI.equals(app) && !event.isFullScreen();
+            if (systemPane && checkingBanner(type, event.getContentChangeTypes())) return;
             if (!systemPane || (event.getContentChangeTypes()
                     & AccessibilityEventCompat.CONTENT_CHANGE_TYPE_PANE_DISAPPEARED) != 0) {
-                pane = Pane.NONE;
+                // The shade can outlive an individual notification pane.
+                if (pane != Pane.SHADE || shade() == Shade.CLOSED) pane = Pane.NONE;
             } else if (pane == Pane.NONE) {
-                pane = settings.inCall() ? Pane.CALL : Pane.SYSTEM;
+                pane = settings.inCall() ? Pane.CALL : shade() == Shade.OPEN ? Pane.SHADE : Pane.SYSTEM;
             }
-            if (!systemPane && !Objects.equals(app, foreground)) {
+            boolean changed = !systemPane && !Objects.equals(app, foreground);
+            if (changed) {
                 // Opening a list can emit layout scrolls before the user touches it.
                 scrolls.reset(SystemClock.uptimeMillis());
                 handler.removeCallbacks(afterScroll);
+                handler.removeCallbacks(checkKeyboard);
                 foreground = app;
                 keyboard.clear();
             } else if (!systemPane && review == null && !loading
                     && (event.isFullScreen() || (event.getContentChangeTypes() & PANE_CHANGE) != 0)) {
                 scrolls.navigate(event.getEventTime());
+                trace().event(Event.NAVIGATION);
             }
-            if (!allowed()) {
-                if (settings.interrupted()) restartSession();
-                reset();
-            } else if (!loading && review == null && !timerArmed) schedule();
-            else updateBraveEvents();
-        } else if (app != null && app.equals(foreground) && review == null && !loading) {
+            Reason reason = eligibility();
+            Reason interruption = settings.interruption();
+            if (changed) trace().foreground(reason == Reason.ELIGIBLE ? interruption : reason);
+            if (reason != Reason.ELIGIBLE || interruption != Reason.ELIGIBLE) {
+                if (interruption != Reason.ELIGIBLE) restartSession();
+                reset(interruption != Reason.ELIGIBLE ? interruption : reason);
+            } else {
+                if (!loading && review == null) scrolls.resumeSession(SystemClock.uptimeMillis());
+                if (!loading && review == null && !timerArmed) schedule();
+                else updateBraveEvents();
+            }
+        } else if (app != null && app.equals(foreground)) {
             int threshold = settings.interval(false);
-            if (threshold == 0) return;
+            if (threshold == 0) {
+                trace().ignored(Reason.SCROLL_OFF);
+                return;
+            }
             long time = event.getEventTime();
             if (event.getEventType() == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED) {
-                if (!watchingBrave || !BravePages.PACKAGE.equals(app)) return;
+                if (loading || review != null || !watchingBrave || !BravePages.PACKAGE.equals(app)) return;
                 if (brave.accept(time, String.valueOf(event.getClassName()), event.getContentChangeTypes())
-                        && allowed() && scrolls.accept(time, threshold, -1)) dispatchScroll();
+                        && allowed()) count(time, threshold, -1, false, Signal.BROWSER);
                 return;
             }
             boolean pager = ScrollCounter.isPager(String.valueOf(event.getClassName()));
@@ -187,23 +323,44 @@ public final class DropService extends AccessibilityService {
                     event.getToIndex(), event.getItemCount());
             boolean pageSelected = event.getEventType() == AccessibilityEvent.TYPE_VIEW_SELECTED && pager && page >= 0;
             if (event.getEventType() != AccessibilityEvent.TYPE_VIEW_SCROLLED && !pageSelected) return;
-            if (!eligibleApp()) return;
-            if (settings.interrupted()) {
-                restartSession();
-                reset();
+            if (review != null || loading) {
+                if (pager && page >= 0 && allowed()) {
+                    scrolls.observePage(time, page);
+                    trace().event(Event.PAGE_BASELINE);
+                } else trace().ignored(loading ? Reason.LOADING : Reason.REVIEW_OPEN);
                 return;
             }
-            boolean possibleLayout = !pager && (Build.VERSION.SDK_INT < Build.VERSION_CODES.P
+            Reason reason = eligibility();
+            if (reason != Reason.ELIGIBLE) {
+                trace().ignored(reason);
+                return;
+            }
+            Reason interruption = settings.interruption();
+            if (interruption != Reason.ELIGIBLE) {
+                restartSession();
+                reset(interruption);
+                return;
+            }
+            Signal signal = pageSelected ? Signal.SELECTION : pager ? Signal.PAGE : Signal.LIST;
+            boolean possibleLayout = page < 0 && (Build.VERSION.SDK_INT < Build.VERSION_CODES.P
                     || (noMovement(event.getScrollDeltaY()) && noMovement(event.getScrollDeltaX())));
             if (possibleLayout) {
                 // A new list can report its first layout just before the window change.
                 // Keep the original event time so navigation can discard it.
                 handler.postAtTime(() -> {
-                    if (review == null && !loading && app.equals(foreground) && allowed()
-                            && scrolls.accept(time, threshold, page, true)) dispatchScroll();
-                }, ScrollCounter.confirmLayoutAt(time));
-            } else if (scrolls.accept(time, threshold, page)) dispatchScroll();
+                    if (review == null && !loading && app.equals(foreground) && allowed()) {
+                        count(time, threshold, page, true, signal);
+                    }
+                }, scrolls.confirmLayoutAt(time));
+            } else count(time, threshold, page, false, signal);
+        } else if (event.getEventType() == AccessibilityEvent.TYPE_VIEW_SCROLLED) {
+            trace().ignored(foreground == null ? Reason.NO_FOREGROUND : Reason.OTHER_WINDOW);
         }
+    }
+
+    private void count(long time, int threshold, int page, boolean layout, Signal signal) {
+        long lag = trace().active() ? SystemClock.uptimeMillis() - time : 0;
+        if (scrolls.accept(time, threshold, page, layout, signal, trace(), lag)) dispatchScroll();
     }
 
     private static boolean noMovement(int delta) {
@@ -212,12 +369,15 @@ public final class DropService extends AccessibilityService {
 
     private void dispatchScroll() {
         long delay = scrolls.delay(SystemClock.uptimeMillis());
-        if (delay > 0) handler.postDelayed(afterScroll, delay);
-        else trigger(scrolls.cards());
+        if (delay > 0) {
+            trace().settle(delay);
+            handler.postDelayed(afterScroll, delay);
+        } else trigger(Trigger.SCROLL, scrolls.cards());
     }
 
     private void schedule() {
         updateBraveEvents();
+        if (timerArmed) trace().event(Event.TIMER_CANCELLED);
         handler.removeCallbacks(timer);
         timerArmed = false;
         int seconds = settings.interval(true);
@@ -225,27 +385,53 @@ public final class DropService extends AccessibilityService {
         // timer now; trigger() still checks calls and lock state before showing.
         if (seconds > 0 && eligibleApp()) {
             timerArmed = true;
+            trace().timer(seconds);
             handler.postDelayed(timer, seconds * 1000L);
         }
     }
 
-    private void reset() {
+    private void reset(Reason reason) {
+        trace().reset(reason);
+        handler.removeCallbacks(checkKeyboard);
+        handler.removeCallbacks(checkPane);
+        checkingUntil = 0;
         brave.reset();
         handler.removeCallbacks(afterScroll);
-        if (!connected || !settings.running()) foreground = null;
+        if (!connected || !settings.running() || foreground == null) {
+            foreground = null;
+            keyboard.clear();
+        }
         generation++;
         loading = false;
         scrolls.suspend();
         scrolls.reset(SystemClock.uptimeMillis());
-        if (review != null) review.dismiss();
+        if (review != null) review.dismiss(reason);
         schedule();
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && reason == Reason.KEYBOARD
+                && keyboard.visible() && braveEnabled()) {
+            keyboardChecks = 0;
+            handler.postDelayed(checkKeyboard, 250);
+        }
     }
 
-    private void trigger(int limit) {
+    private void trigger(Trigger trigger, int limit) {
+        if (checkingUntil != 0) {
+            if (allowed()) {
+                trace().event(Event.TRIGGER_DEFERRED);
+                handler.postAtTime(trigger == Trigger.TIMER ? timer : afterScroll, checkingUntil);
+            } else {
+                if (settings.interrupted()) restartSession();
+                reset(Reason.INTERRUPTED);
+            }
+            return;
+        }
+        Trace.Run run = trace().begin(trigger, limit);
+        if (timerArmed && trigger == Trigger.SCROLL) trace().event(Event.TIMER_CANCELLED);
         timerArmed = false;
         handler.removeCallbacksAndMessages(null);
         scrolls.resetCount(SystemClock.uptimeMillis());
         if (!allowed() || review != null || loading) {
+            run.event(Event.BLOCKED);
             if (settings.interrupted()) restartSession();
             schedule();
             return;
@@ -255,16 +441,23 @@ public final class DropService extends AccessibilityService {
         updateBraveEvents();
         int request = ++generation;
         int source = settings.source();
+        run.event(Event.LOADING);
         Decks.run(this, db -> db.next(source), card -> {
-            if (generation != request) return;
+            if (generation != request) {
+                run.event(Event.STALE_LOAD);
+                return;
+            }
             loading = false;
             loadFailed = false;
-            if (card == null || !allowed()) {
+            if (card == null || checkingUntil != 0 || !allowed() || shade() == Shade.OPEN) {
+                run.event(card == null ? Event.EMPTY : Event.BLOCKED);
+                if (allowed()) scrolls.resumeSession(SystemClock.uptimeMillis());
                 schedule();
                 return;
             }
+            run.event(Event.DUE);
             Context theme = new ContextThemeWrapper(this, R.style.Theme_RecallDrop);
-            review = new Review(theme, card, true, limit, this::allowed, () -> {
+            review = new Review(theme, card, true, limit, run, this::allowed, () -> {
                 review = null;
                 long now = SystemClock.uptimeMillis();
                 scrolls.resetCount(now);
@@ -275,14 +468,17 @@ public final class DropService extends AccessibilityService {
             try {
                 review.show();
             } catch (WindowManager.BadTokenException e) {
+                run.event(Event.WINDOW_FAILED);
                 review = null;
                 pauseWithError("Cannot show cards. Reconnect RecallDrop in Accessibility.");
             }
         }, message -> {
+            run.event(request == generation ? Event.LOAD_FAILED : Event.STALE_LOAD);
             if (request != generation) return;
             loading = false;
             if (!loadFailed) deckError(source, message);
             loadFailed = true;
+            if (allowed()) scrolls.resumeSession(SystemClock.uptimeMillis());
             schedule();
         });
     }
@@ -302,15 +498,16 @@ public final class DropService extends AccessibilityService {
     }
 
     @Override public void onInterrupt() {
-        if (connected) reset();
+        if (connected) reset(Reason.INTERRUPTED);
     }
 
     @Override public boolean onUnbind(Intent intent) {
         if (connected) {
             connected = false;
+            Diagnostics.service(false);
             settings.prefs.unregisterOnSharedPreferenceChangeListener(changes);
             unregisterReceiver(interruptions);
-            reset();
+            reset(Reason.SERVICE);
         }
         return super.onUnbind(intent);
     }

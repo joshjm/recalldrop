@@ -30,6 +30,22 @@ public class ScrollCounterTest {
         assertEquals(0, counter.delay(3200));
     }
 
+    @Test public void pendingLayoutFramesExtendSettlementButNotTheHardDeadline() {
+        ScrollCounter counter = new ScrollCounter();
+        counter.reset(0);
+        assertTrue(counter.accept(1000, 1, 1));
+        counter.confirmLayoutAt(1250);
+        assertEquals(250, counter.delay(1350));
+        counter.confirmLayoutAt(2960);
+        assertEquals(0, counter.delay(3000));
+        counter.resetCount(3100);
+        counter.confirmLayoutAt(4100);
+        counter.confirmLayoutAt(4250);
+        assertTrue(counter.accept(4100, 1, -1, true));
+        assertEquals(150, counter.delay(4450));
+        counter.navigate(4460);
+        assertEquals(0, counter.delay(4460));
+    }
     @Test public void initialLayoutAndDisabledScrollDoNotArmAReview() {
         ScrollCounter counter = new ScrollCounter();
         counter.reset(500);
@@ -214,6 +230,50 @@ public class ScrollCounterTest {
         assertTrue(counter.accept(2800, 1, 8));
         counter.reset(3000);
         assertTrue(counter.accept(4000, 1, 8));
+    }
+
+    @Test public void pagerWhileReviewingUpdatesTheBaselineButNotTheCount() {
+        ScrollCounter counter = new ScrollCounter();
+        counter.reset(0);
+        assertTrue(counter.accept(1000, 1, 6));
+        counter.resetCount(1400);
+        counter.observePage(1910, 7);
+        counter.observePage(1800, 6);
+        counter.resetCount(2300);
+        counter.resume(2300);
+        assertFalse(counter.accept(3580, 1, 7));
+        assertTrue(counter.accept(4100, 1, 8));
+    }
+
+    @Test public void samePageTailAfterReviewDoesNotStartANewListGesture() {
+        ScrollCounter counter = new ScrollCounter();
+        counter.reset(0);
+        assertTrue(counter.accept(1000, 1, 6));
+        counter.resetCount(2000);
+        counter.resume(2000);
+        for (int t = 2050; t <= 2550; t += 100) assertFalse(counter.accept(t, 1, 6));
+        assertFalse(counter.accept(2600, 1, -1));
+        assertTrue(counter.accept(3100, 1, -1));
+    }
+
+    @Test public void distinctSelectionsStillCountAtTheEndOfContinuousDepartureFrames() {
+        ScrollCounter counter = new ScrollCounter();
+        counter.reset(0);
+        for (int page = 1; page <= 5; page++) {
+            int time = page * 1000;
+            assertEquals(page == 5, counter.accept(time, 5, page, false, Trace.Signal.SELECTION, Trace.OFF, 0));
+            for (int offset = 150; offset <= 900; offset += 150) {
+                assertFalse(counter.accept(time + offset, 5, page));
+            }
+        }
+    }
+
+    @Test public void firstSelectionAfterWarmResumeDoesNotDoubleCountTheDeparturePage() {
+        ScrollCounter counter = new ScrollCounter();
+        counter.reset(0);
+        for (int time : new int[]{1000, 1117, 1246, 1348}) assertFalse(counter.accept(time, 2, 48));
+        assertFalse(counter.accept(1483, 2, 49, false, Trace.Signal.SELECTION, Trace.OFF, 0));
+        assertTrue(counter.accept(2000, 2, 50, false, Trace.Signal.SELECTION, Trace.OFF, 0));
     }
 
     @Test public void aFlingBehindTheCardNeedsANewBurstOrSustainedScrolling() {

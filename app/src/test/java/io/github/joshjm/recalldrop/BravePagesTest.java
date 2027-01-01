@@ -39,4 +39,15 @@ public class BravePagesTest {
         pages.reset();
         assertFalse(pages.accept(1610, FRAME, CONTENT_CHANGE_TYPE_SUBTREE));
     }
+
+    @Test public void measuredJitterIsAcceptedOnlyWithinTheExactPairWindow() {
+        for (int gap : new int[]{74, 75, 183, 200, 201}) {
+            long start = gap * 1000L;
+            assertFalse(pages.accept(start, FIELD, CONTENT_CHANGE_TYPE_TEXT));
+            assertEquals("gap " + gap, gap >= 75 && gap <= 200,
+                    pages.accept(start + gap, FRAME, CONTENT_CHANGE_TYPE_SUBTREE));
+        }
+        assertFalse(pages.accept(300_000, FIELD, CONTENT_CHANGE_TYPE_TEXT));
+        assertFalse(pages.accept(300_183, FRAME, CONTENT_CHANGE_TYPE_TEXT | CONTENT_CHANGE_TYPE_SUBTREE));
+    }
 }

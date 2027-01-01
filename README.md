@@ -81,8 +81,10 @@ mode brings cards closer together as you keep scrolling.
    reviews. **Skip** and Back dismiss a card immediately without rating it.
    Automatic pop-ups ignore touches that start outside while loading or in
    the first second of each new question, even if you lift your finger later.
-   After that, tap outside to dismiss without rating. Revealing the answer
-   doesn't restart that second.
+   After that, tap outside to dismiss without rating. Dragging outside
+   doesn't dismiss a pop-up. A quick second tap on **Show answer** won't
+   rate the card or dismiss it as the layout changes. This shorter guard
+   uses Android's double-tap interval, not another full second.
 
 Android may restrict accessibility services for apps installed from a file.
 Review the app and the permissions first. Only enable the service if you trust
@@ -178,6 +180,43 @@ showing a group. Turn it off for one card per trigger. Outside a group,
 RecallDrop combines closely spaced list and page events from the same
 swipe and ignores a repeat of the same page after a card closes. Long
 flings and very rapid swipes are still estimates.
+
+**Deck unavailable?** Open the deck in AnkiDroid and return to RecallDrop.
+Tap **Check deck again** to refresh its status. This doesn't retry a grade.
+
+### Record a diagnostic log
+
+Recording is **off by default**. Use it to capture a missing, repeated or
+unexpectedly dismissed card. It doesn't start reviews or change your timer.
+
+1. Open **Diagnostics** at the bottom of RecallDrop and tap **Start recording**.
+2. Use your phone normally until the problem happens. Return to
+   **Diagnostics** and tap **Stop recording**.
+3. Tap **Export log** and choose where Android should save the `.txt` file.
+   Check the file before sharing it. If possible, include what you expected
+   and roughly when it happened. Nothing is sent automatically.
+4. Use **Delete log** to remove the private copy before starting another
+   recording. This doesn't delete files you've exported.
+
+Recording stops at 30 minutes or 512 KiB. If Android ends the process,
+recording stays off and previously written events remain available to
+export. The last events may be missing after an abrupt shutdown.
+
+The log uses milliseconds since recording began, not the date or time of
+day. It includes the app version, Android API level, general review settings,
+anonymous app switches, interruption reasons, scroll and timer decisions,
+whether a card was due, display and dismissal timing, and rating outcomes.
+Repeated ignored events are sampled. `run` identifies one trigger within
+that recording, `card=2/3` means the second card of a planned group of
+three, and `same_as_previous` compares only consecutive cards in memory.
+`GRADE_ACKNOWLEDGED` means the scheduler reported success, not independent
+verification that AnkiDroid stored a rating.
+
+The log contains no app names or package IDs, card or deck contents or IDs,
+filenames, URLs, typed text, notification text, touch coordinates or device
+identifiers. It can reveal patterns of activity and interruptions. The
+private file is excluded from backup; exported copies follow the privacy
+settings of the destination you choose.
 
 ### Add your own cards
 
@@ -287,6 +326,8 @@ to lower their volume instead.
 - The timer runs while an eligible screen is active. Scrolls are estimates
   based on events apps report to Android; some apps report none. Either
   trigger can show a card, then both restart. No cards appear when none are due.
+  If Android hides page changes behind a card, a later report of that
+  page can look like a new swipe. RecallDrop can't recover events it never receives.
   Android, device policies or battery management may limit background operation.
 - Local cards and schedules are stored in the app. Uninstalling clears them;
   keep your source files. AnkiDroid cards and linked media stay separate.

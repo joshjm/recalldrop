@@ -17,6 +17,7 @@ import android.text.Spanned;
 import android.text.TextUtils;
 import android.text.style.RelativeSizeSpan;
 import android.view.Gravity;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewConfiguration;
 import android.view.Window;
@@ -40,6 +41,9 @@ import java.util.Set;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
+import static io.github.joshjm.recalldrop.Trace.Event;
+import static io.github.joshjm.recalldrop.Trace.Reason;
+
 final class Review {
     private static final long LOADING = -1;
     private static final int[] GRADE_TEXT = {R.color.again, R.color.hard, R.color.good, R.color.easy};
@@ -49,7 +53,11 @@ final class Review {
     private final Dialog dialog;
     private final boolean overlay;
     private final BooleanSupplier allowed;
+    private final Trace.Run run;
+    private Reason dismissal = Reason.DISMISSED;
+    private boolean outside;
     private long questionShownAt = LOADING;
+    private long revealGuardUntil;
     private Card card;
     private final int deck;
     private final TextView source;
@@ -71,11 +79,12 @@ final class Review {
     private final Consumer<String> error;
     private boolean graded;
 
-    Review(Context context, Card card, boolean overlay, int limit, BooleanSupplier allowed,
+    Review(Context context, Card card, boolean overlay, int limit, Trace.Run run, BooleanSupplier allowed,
            Runnable closed, Consumer<String> error) {
         this.card = card;
         this.error = error;
         this.overlay = overlay;
+        this.run = run;
         this.allowed = allowed;
         settings = new Settings(context);
         deck = settings.source();
@@ -88,7 +97,7 @@ final class Review {
         window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
         window.setDimAmount(0.40f);
         window.setGravity(Gravity.CENTER);
-        dialog.setCanceledOnTouchOutside(true);
+        dialog.setCanceledOnTouchOutside(!overlay);
 
         width = Math.min(context.getResources().getDisplayMetrics().widthPixels - ui.dp(20), ui.dp(640));
         sheet = ui.column(0);
@@ -106,10 +115,11 @@ final class Review {
         replay.setContentDescription("Replay");
         replay.setTooltipText("Replay");
         header.addView(replay, ui.dp(48), ui.dp(48));
-        header.addView(headerAction("Skip", this::dismiss));
+        header.addView(headerAction("Skip", () -> dismiss(Reason.SKIP)));
         if (overlay) header.addView(headerAction("Pause", () -> {
+            dismissal = Reason.PAUSE;
             settings.setRunning(false);
-            dismiss();
+            dismiss(Reason.PAUSE);
         }));
         sheet.addView(header);
         scroll = new ScrollView(context);
@@ -130,8 +140,10 @@ final class Review {
         actions = ui.column(0);
         ui.add(sheet, actions, 10);
         dialog.setContentView(sheet);
-        if (overlay) guardOutsideTaps(window);
+        if (overlay || Diagnostics.trace().active()) guardOutsideTaps(window);
+        dialog.setOnCancelListener(d -> dismissal = outside ? Reason.OUTSIDE : Reason.BACK);
         dialog.setOnDismissListener(d -> {
+            run.dismissed(dismissal);
             generation++;
             handler.removeCallbacksAndMessages(null);
             audio.close();
@@ -142,9 +154,38 @@ final class Review {
 
     @SuppressLint("ClickableViewAccessibility") // Filters unhandled touches, not a click target.
     private void guardOutsideTaps(Window window) {
-        // Android can cancel on UP, even for a press that started before the question appeared.
-        window.getDecorView().setOnTouchListener((view, event) ->
-                blockOutsideTap(questionShownAt, event.getDownTime()));
+        ViewConfiguration config = ViewConfiguration.get(ui.context);
+        int margin = config.getScaledWindowTouchSlop();
+        OutsideTap tap = new OutsideTap(config.getScaledTouchSlop());
+        window.getDecorView().setOnTouchListener((view, event) -> {
+            int action = event.getActionMasked();
+            float x = event.getX(), y = event.getY();
+            boolean beyond = x < -margin || x > view.getWidth() + margin || y < -margin || y > view.getHeight() + margin;
+            if (!overlay) {
+                outside = beyond;
+                return false;
+            }
+            boolean blocked = blockOutsideTap(questionShownAt, event.getDownTime())
+                    || event.getDownTime() < revealGuardUntil;
+            if (action == MotionEvent.ACTION_DOWN) {
+                tap.start(x, y, beyond);
+                if (beyond && blocked) run.event(Event.OUTSIDE_IGNORED);
+            } else if (action == MotionEvent.ACTION_CANCEL || action == MotionEvent.ACTION_POINTER_DOWN) {
+                tap.cancel();
+            } else {
+                for (int i = 0; i < event.getHistorySize(); i++) {
+                    tap.move(event.getHistoricalX(i), event.getHistoricalY(i));
+                }
+                tap.move(x, y);
+                if (action == MotionEvent.ACTION_UP && !blocked) {
+                    if (tap.isTap() && beyond) {
+                        outside = true;
+                        dialog.cancel();
+                    } else if (tap.startedOutside()) run.event(Event.DRAG_IGNORED);
+                }
+            }
+            return tap.startedOutside();
+        });
     }
 
     static boolean blockOutsideTap(long shownAt, long downTime) {
@@ -164,6 +205,7 @@ final class Review {
     void show() {
         dialog.getWindow().setLayout(width, -2);
         dialog.show();
+        run.show(card);
         audio.beginReview();
         render(false);
         monitor();
@@ -171,7 +213,7 @@ final class Review {
 
     private void monitor() {
         if (!dialog.isShowing()) return;
-        if (!allowed.getAsBoolean()) dismiss();
+        if (!allowed.getAsBoolean()) dismiss(Reason.INTERRUPTED);
         else handler.postDelayed(this::monitor, 500);
     }
 
@@ -184,6 +226,10 @@ final class Review {
     }
 
     private void render(boolean answer) {
+        if (answer) {
+            revealGuardUntil = SystemClock.uptimeMillis() + ViewConfiguration.getDoubleTapTimeout();
+            run.event(Event.REVEAL);
+        }
         int request = ++generation;
         audio.stopClip();
         content.removeAllViews();
@@ -205,7 +251,7 @@ final class Review {
                 loadMedia(request, html, html.sounds(), answer);
             }, message -> {
                 if (request == generation && dialog.isShowing()) {
-                    dismiss();
+                    dismiss(Reason.RENDER_FAILED);
                     error.accept("Could not render this AnkiDroid card. " + message);
                 }
             });
@@ -251,7 +297,7 @@ final class Review {
         if (request != generation || !dialog.isShowing()) return;
         if (html != null) {
             if (WebView.getCurrentWebViewPackage() == null) {
-                dismiss();
+                dismiss(Reason.RENDER_FAILED);
                 error.accept("Enable Android System WebView to display AnkiDroid cards.");
                 return;
             }
@@ -271,13 +317,16 @@ final class Review {
 
     private void enableFace(List<String> sounds, Map<String, Uri> files, boolean answer, String problem) {
         if (!allowed.getAsBoolean()) {
-            dismiss();
+            dismiss(Reason.INTERRUPTED);
             return;
         }
         List<String> available = new ArrayList<>(sounds);
         available.retainAll(files.keySet());
         if (!available.isEmpty()) {
-            replay.setOnClickListener(v -> audio.play(available, files, true));
+            replay.setOnClickListener(v -> {
+                run.event(Event.REPLAY);
+                audio.play(available, files, true);
+            });
             replay.setVisibility(View.VISIBLE);
             audioStatus.setVisibility(View.GONE);
             ui.add(media, audioStatus, 4);
@@ -286,11 +335,15 @@ final class Review {
         if (problem != null) linkMedia(problem);
         if (answer) {
             showGrades();
+            if (Diagnostics.trace().active()) OneShotPreDrawListener.add(actions, () -> run.event(Event.ANSWER_READY));
         } else {
             MaterialButton reveal = reviewButton("Show answer", R.color.ink, R.color.reveal, () -> render(true));
             actions.addView(reveal);
-            if (overlay) {
-                OneShotPreDrawListener.add(reveal, () -> questionShownAt = SystemClock.uptimeMillis());
+            if (overlay || Diagnostics.trace().active()) {
+                OneShotPreDrawListener.add(reveal, () -> {
+                    questionShownAt = SystemClock.uptimeMillis();
+                    run.event(Event.QUESTION_READY);
+                });
             }
         }
     }
@@ -321,6 +374,7 @@ final class Review {
             String interval = card.nextReview(ease);
             String label = Card.GRADES[i];
             MaterialButton button = reviewButton(label, GRADE_TEXT[i], GRADE_FILL[i], () -> submit(ease));
+            guardGrade(button);
             SpannableString lines = new SpannableString(interval + "\n" + label);
             lines.setSpan(new RelativeSizeSpan(0.88f), 0, interval.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             button.setText(lines);
@@ -338,6 +392,15 @@ final class Review {
         }
     }
 
+    @SuppressLint("ClickableViewAccessibility") // Only suppress the second touch. Keep accessibility clicks intact.
+    private void guardGrade(MaterialButton button) {
+        button.setOnTouchListener((view, event) -> {
+            if (event.getDownTime() >= revealGuardUntil) return false;
+            if (event.getActionMasked() == MotionEvent.ACTION_DOWN) run.event(Event.GRADE_TOUCH_IGNORED);
+            return true;
+        });
+    }
+
     private void linkMedia(String reason) {
         if (media.findViewWithTag(MediaActivity.class) != null) return;
         TextView hint = ui.text(reason, 14, R.color.secondary_text);
@@ -346,7 +409,7 @@ final class Review {
         hint.setTag(MediaActivity.class);
         ui.add(media, hint, 8);
         ui.add(media, ui.button("Find folder or copy from .apkg", false, () -> {
-            dismiss();
+            dismiss(Reason.MEDIA_SETTINGS);
             ui.context.startActivity(new Intent(ui.context, MediaActivity.class)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP));
         }), 4);
@@ -355,20 +418,23 @@ final class Review {
     private void submit(int ease) {
         if (graded || !dialog.isShowing() || !allowed.getAsBoolean()) return;
         graded = true;
+        run.event(Event.GRADE_SUBMITTED);
         Card submitted = card;
         long tapped = SystemClock.elapsedRealtime();
         long elapsed = tapped - started;
         boolean advance = burst.hasRoom();
         int request = ++generation;
         Decks.run(ui.context, db -> db.grade(submitted, ease, elapsed), saved -> {
+            run.event(saved ? Event.GRADE_ACKNOWLEDGED : Event.GRADE_REJECTED);
             if (!saved) {
-                dismiss();
+                dismiss(Reason.GRADE_REJECTED);
                 error.accept("Rating not saved. Check the current deck and try again.");
             } else if (advance && current(request)) {
                 loadNext(request, tapped);
             }
         }, message -> {
-            dismiss();
+            run.event(Event.GRADE_FAILED);
+            dismiss(Reason.GRADE_FAILED);
             error.accept("Rating not saved. " + message);
         });
         if (advance) {
@@ -376,16 +442,18 @@ final class Review {
             audio.stopClip();
             replay.setVisibility(View.INVISIBLE);
             actions.setVisibility(View.INVISIBLE);
-        } else dismiss();
+        } else dismiss(Reason.GRADED);
     }
 
     private void loadNext(int request, long tapped) {
+        run.event(Event.NEXT_LOADING);
         Decks.run(ui.context, db -> db.next(deck), next -> {
             if (!current(request)) return;
             if (!burst.advance(next)) {
-                dismiss();
+                dismiss(next == null ? Reason.EMPTY : Reason.DUPLICATE);
                 return;
             }
+            run.event(Event.NEXT_DUE);
             // Don't let a second tap on the last grade reveal the new answer.
             long wait = ViewConfiguration.getDoubleTapTimeout() - (SystemClock.elapsedRealtime() - tapped);
             handler.postDelayed(() -> {
@@ -394,11 +462,12 @@ final class Review {
                 source.setText(burst.label(Card.SOURCES[deck]));
                 started = SystemClock.elapsedRealtime();
                 graded = false;
+                run.show(card);
                 render(false);
             }, Math.max(0, wait));
         }, message -> {
             if (!current(request)) return;
-            dismiss();
+            dismiss(Reason.LOAD_FAILED);
             error.accept("Could not open the next card. " + message);
         });
     }
@@ -406,13 +475,22 @@ final class Review {
     private boolean current(int request) {
         if (request != generation || !dialog.isShowing()) return false;
         if (!allowed.getAsBoolean() || settings.source() != deck) {
-            dismiss();
+            dismiss(Reason.INTERRUPTED);
             return false;
         }
         return true;
     }
 
-    void dismiss() {
+    boolean focused() {
+        return dialog.isShowing() && dialog.getWindow().getDecorView().hasWindowFocus();
+    }
+
+    void dismiss(Reason reason) {
+        if (reason == Reason.INTERRUPTED && Diagnostics.trace().active()) {
+            Reason interruption = settings.interruption();
+            if (interruption != Reason.ELIGIBLE) reason = interruption;
+        }
+        if (dismissal == Reason.DISMISSED) dismissal = reason;
         generation++;
         audio.close();
         dialog.dismiss();

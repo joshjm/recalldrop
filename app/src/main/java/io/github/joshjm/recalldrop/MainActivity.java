@@ -26,6 +26,8 @@ import com.google.android.material.materialswitch.MaterialSwitch;
 
 import java.util.Locale;
 
+import static io.github.joshjm.recalldrop.Trace.Event;
+
 public final class MainActivity extends Page {
     private boolean active;
     private int generation;
@@ -49,6 +51,7 @@ public final class MainActivity extends Page {
 
     @Override protected void onResume() {
         super.onResume();
+        Diagnostics.trace().checkTime();
         active = true;
         render();
     }
@@ -56,7 +59,7 @@ public final class MainActivity extends Page {
     @Override protected void onPause() {
         active = false;
         generation++;
-        if (review != null) review.dismiss();
+        if (review != null) review.dismiss(Trace.Reason.APP_PAUSE);
         super.onPause();
     }
 
@@ -95,6 +98,9 @@ public final class MainActivity extends Page {
                 if (request == generation) {
                     count.setText(R.string.unavailable);
                     detail.setText(source == Card.ANKI ? "Open AnkiDroid and check database access." : error);
+                    now.setText(R.string.retry_deck);
+                    now.setEnabled(true);
+                    now.setOnClickListener(v -> render());
                 }
             });
         }
@@ -136,6 +142,9 @@ public final class MainActivity extends Page {
             ui.divider(body);
             body.addView(ui.option("Accessibility settings", "Manage RecallDrop access", this::openAccessibility));
         }
+        body.addView(ui.option("Diagnostics", Diagnostics.trace().active()
+                        ? "Recording · Stop and export" : "Record or export a private review log",
+                () -> startActivity(new Intent(this, DiagnosticsActivity.class))));
     }
 
     private void audioSwitch(int label, String preference, boolean checked) {
@@ -160,23 +169,34 @@ public final class MainActivity extends Page {
 
     private void reviewNow() {
         if (review != null) return;
+        Trace.Run run = Diagnostics.trace().begin(Trace.Trigger.MANUAL, 1);
+        run.event(Event.LOADING);
         int request = ++generation;
         int source = settings.source();
         Decks.run(this, db -> db.next(source), card -> {
-            if (request != generation || !active) return;
+            if (request != generation || !active) {
+                run.event(Event.STALE_LOAD);
+                return;
+            }
             if (card == null) {
+                run.event(Event.EMPTY);
                 render();
                 message("No cards due right now.");
             } else if (settings.interrupted()) {
+                run.event(Event.BLOCKED);
                 message("Reviews are paused during calls and while locked.");
             } else {
-                review = new Review(this, card, false, 1, () -> !settings.interrupted(), () -> {
+                run.event(Event.DUE);
+                review = new Review(this, card, false, 1, run, () -> !settings.interrupted(), () -> {
                     review = null;
                     render();
                 }, this::message);
                 review.show();
             }
-        }, this::message);
+        }, error -> {
+            run.event(Event.LOAD_FAILED);
+            message(error);
+        });
     }
 
     private void sources() {

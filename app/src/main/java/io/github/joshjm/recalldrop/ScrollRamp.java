@@ -31,7 +31,7 @@ final class ScrollRamp {
     }
 
     void resume(long now) {
-        if (lastSwipe >= 0) since = now;
+        if (lastSwipe >= 0 && since < 0) since = now;
     }
 
     boolean expired(long now) {

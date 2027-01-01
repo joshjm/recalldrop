@@ -14,7 +14,11 @@ final class BravePages {
     boolean accept(long time, String type, int change) {
         long previous = first;
         first = "android.widget.EditText".equals(type) && change == CONTENT_CHANGE_TYPE_TEXT ? time : -1;
-        return previous >= 0 && time - previous >= 75 && time - previous <= 175
-                && "android.widget.FrameLayout".equals(type) && change == CONTENT_CHANGE_TYPE_SUBTREE;
+        if (previous < 0) return false;
+        long gap = time - previous;
+        boolean exact = "android.widget.FrameLayout".equals(type) && change == CONTENT_CHANGE_TYPE_SUBTREE;
+        boolean matched = exact && gap >= 75 && gap <= 200;
+        Diagnostics.trace().browser(matched, exact, gap);
+        return matched;
     }
 }

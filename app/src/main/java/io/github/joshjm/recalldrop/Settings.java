@@ -78,9 +78,14 @@ final class Settings {
     }
 
     boolean interrupted() {
+        return interruption() != Trace.Reason.ELIGIBLE;
+    }
+
+    Trace.Reason interruption() {
         if (!context.getSystemService(PowerManager.class).isInteractive()
-                || context.getSystemService(KeyguardManager.class).isKeyguardLocked()) return true;
-        return context.getSystemService(AudioManager.class).getMode() != AudioManager.MODE_NORMAL || inCall();
+                || context.getSystemService(KeyguardManager.class).isKeyguardLocked()) return Trace.Reason.LOCKED;
+        if (context.getSystemService(AudioManager.class).getMode() != AudioManager.MODE_NORMAL) return Trace.Reason.AUDIO_MODE;
+        return inCall() ? Trace.Reason.CALL : Trace.Reason.ELIGIBLE;
     }
 
     boolean inCall() {

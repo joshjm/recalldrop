@@ -31,4 +31,21 @@ public class KeyboardWindowTest {
         assertFalse(keyboard.handle("example.SettingsActivity", 0, true));
         assertFalse(keyboard.handle("android.widget.LinearLayout", CONTENT_CHANGE_TYPE_PANE_APPEARED, true));
     }
+
+    @Test public void missingCloseNeedsAPositiveInsetsObservationInTheSameKeyboardSession() {
+        String type = "android.inputmethodservice.SoftInputWindow";
+        assertTrue(keyboard.handle(type, 0, true));
+        assertFalse(keyboard.closedByInsets(false));
+        assertFalse(keyboard.closedByInsets(false));
+        assertTrue(keyboard.visible());
+        assertFalse(keyboard.closedByInsets(true));
+        keyboard.clear();
+        assertTrue(keyboard.handle(type, 0, true));
+        assertFalse(keyboard.closedByInsets(false));
+        assertFalse(keyboard.closedByInsets(true));
+        assertFalse(keyboard.closedByInsets(true));
+        assertTrue(keyboard.closedByInsets(false));
+        assertFalse(keyboard.visible());
+        assertFalse(keyboard.closedByInsets(false));
+    }
 }
