@@ -1,6 +1,7 @@
 package io.github.joshjm.recalldrop;
 
 import android.accessibilityservice.AccessibilityService;
+import android.accessibilityservice.AccessibilityServiceInfo;
 import android.content.BroadcastReceiver;
 import android.content.ComponentName;
 import android.content.Context;
@@ -28,9 +29,15 @@ public final class DropService extends AccessibilityService {
 
     private static final String SYSTEM_UI = "com.android.systemui";
     private static final String VOLUME_DIALOG = "com.android.systemui.volume.VolumeDialogImpl$CustomDialog";
+    private static final int PANE_CHANGE = AccessibilityEventCompat.CONTENT_CHANGE_TYPE_PANE_APPEARED
+            | AccessibilityEventCompat.CONTENT_CHANGE_TYPE_PANE_DISAPPEARED;
+    private Settings settings;
+    private AppRules rules;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final SharedPreferences.OnSharedPreferenceChangeListener changes = (prefs, key) -> {
         if (Settings.RUNNING.equals(key) || Settings.SOURCE.equals(key)) loadFailed = false;
+        if (Settings.SELECTED_ONLY.equals(key) || Settings.SELECTED.equals(key)
+                || Settings.EXCLUDED.equals(key) || Settings.QUIET.equals(key)) rules = settings.appRules();
         if (Settings.RAMP.equals(key) || Settings.SCROLL.equals(key) || Settings.CUSTOM_SCROLLS.equals(key)
                 || Settings.RUNNING.equals(key)) {
             restartSession();
@@ -53,11 +60,13 @@ public final class DropService extends AccessibilityService {
             reset();
         }
     };
-    private Settings settings;
     private String foreground;
     private Pane pane = Pane.NONE;
     private Review review;
     private final ScrollCounter scrolls = new ScrollCounter();
+    private final BravePages brave = new BravePages();
+    private final KeyboardWindow keyboard = new KeyboardWindow();
+    private boolean watchingBrave;
     private int generation;
     private boolean loading;
     private boolean loadFailed;
@@ -70,6 +79,8 @@ public final class DropService extends AccessibilityService {
         if (connected) return;
         connected = true;
         settings = new Settings(this);
+        rules = settings.appRules();
+        watchingBrave = (getServiceInfo().eventTypes & AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED) != 0;
         settings.prefs.registerOnSharedPreferenceChangeListener(changes);
         IntentFilter filter = new IntentFilter(Intent.ACTION_SCREEN_OFF);
         filter.addAction(Intent.ACTION_USER_PRESENT);
@@ -83,12 +94,29 @@ public final class DropService extends AccessibilityService {
         scrolls.startSession(settings.ramp());
     }
 
+    private boolean braveEnabled() {
+        return BravePages.PACKAGE.equals(foreground) && settings.bravePages() && settings.interval(false) > 0;
+    }
+
+    private void updateBraveEvents() {
+        boolean watch = connected && !loading && review == null && braveEnabled() && allowed();
+        if (watch == watchingBrave) return;
+        brave.reset();
+        watchingBrave = watch;
+        if (!connected) return;
+        AccessibilityServiceInfo info = getServiceInfo();
+        if (watch) info.eventTypes |= AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED;
+        else info.eventTypes &= ~AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED;
+        setServiceInfo(info);
+    }
+
     private boolean eligibleApp() {
         return connected && settings.running() && foreground != null && pane == Pane.NONE
                 && !foreground.equals(getPackageName()) && !foreground.equals(SYSTEM_UI)
                 && !foreground.equals("com.android.documentsui") && !foreground.equals("com.google.android.documentsui")
                 && !foreground.equals("android") && !foreground.endsWith(".permissioncontroller")
-                && !settings.excluded().contains(foreground)
+                && rules.allows(foreground)
+                && !(keyboard.visible() && braveEnabled())
                 && !settings.needsPhoneAccess();
     }
 
@@ -108,15 +136,17 @@ public final class DropService extends AccessibilityService {
         if (!connected || !settings.running()) return;
         String app = event.getPackageName() == null ? null : event.getPackageName().toString();
         if (event.getEventType() == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+            brave.reset();
             String type = String.valueOf(event.getClassName());
             if (review != null && getPackageName().equals(app) && "android.app.Dialog".equals(type)) return;
             if (SYSTEM_UI.equals(app) && !event.isFullScreen() && VOLUME_DIALOG.equals(type) && allowed()) return;
-            // Both the IME window and its closing View event belong to the host app's session.
+            // Keyboard panels belong to the host session, not to the keyboard's own activities.
             if (isInputMethod(app)) {
-                if ("android.inputmethodservice.SoftInputWindow".equals(type)
-                        || (!event.isFullScreen() && "android.view.View".equals(type))) return;
-                foreground = null;
-                reset();
+                boolean wasVisible = keyboard.visible();
+                if (!keyboard.handle(type, event.getContentChangeTypes(), event.isFullScreen())) {
+                    foreground = null;
+                    reset();
+                } else if (braveEnabled() && keyboard.visible() != wasVisible) reset();
                 return;
             }
             // A call banner or a departing lock-screen pane is not an app switch.
@@ -132,14 +162,26 @@ public final class DropService extends AccessibilityService {
                 scrolls.reset(SystemClock.uptimeMillis());
                 handler.removeCallbacks(afterScroll);
                 foreground = app;
+                keyboard.clear();
+            } else if (!systemPane && review == null && !loading
+                    && (event.isFullScreen() || (event.getContentChangeTypes() & PANE_CHANGE) != 0)) {
+                scrolls.navigate(event.getEventTime());
             }
             if (!allowed()) {
                 if (settings.interrupted()) restartSession();
                 reset();
             } else if (!loading && review == null && !timerArmed) schedule();
+            else updateBraveEvents();
         } else if (app != null && app.equals(foreground) && review == null && !loading) {
             int threshold = settings.interval(false);
             if (threshold == 0) return;
+            long time = event.getEventTime();
+            if (event.getEventType() == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED) {
+                if (!watchingBrave || !BravePages.PACKAGE.equals(app)) return;
+                if (brave.accept(time, String.valueOf(event.getClassName()), event.getContentChangeTypes())
+                        && allowed() && scrolls.accept(time, threshold, -1)) dispatchScroll();
+                return;
+            }
             boolean pager = ScrollCounter.isPager(String.valueOf(event.getClassName()));
             int page = ScrollCounter.pageIndex(pager, event.getCurrentItemIndex(), event.getFromIndex(),
                     event.getToIndex(), event.getItemCount());
@@ -151,8 +193,21 @@ public final class DropService extends AccessibilityService {
                 reset();
                 return;
             }
-            if (scrolls.accept(event.getEventTime(), threshold, page)) dispatchScroll();
+            boolean possibleLayout = !pager && (Build.VERSION.SDK_INT < Build.VERSION_CODES.P
+                    || (noMovement(event.getScrollDeltaY()) && noMovement(event.getScrollDeltaX())));
+            if (possibleLayout) {
+                // A new list can report its first layout just before the window change.
+                // Keep the original event time so navigation can discard it.
+                handler.postAtTime(() -> {
+                    if (review == null && !loading && app.equals(foreground) && allowed()
+                            && scrolls.accept(time, threshold, page, true)) dispatchScroll();
+                }, ScrollCounter.confirmLayoutAt(time));
+            } else if (scrolls.accept(time, threshold, page)) dispatchScroll();
         }
+    }
+
+    private static boolean noMovement(int delta) {
+        return delta == 0 || delta == -1;
     }
 
     private void dispatchScroll() {
@@ -162,6 +217,7 @@ public final class DropService extends AccessibilityService {
     }
 
     private void schedule() {
+        updateBraveEvents();
         handler.removeCallbacks(timer);
         timerArmed = false;
         int seconds = settings.interval(true);
@@ -174,6 +230,7 @@ public final class DropService extends AccessibilityService {
     }
 
     private void reset() {
+        brave.reset();
         handler.removeCallbacks(afterScroll);
         if (!connected || !settings.running()) foreground = null;
         generation++;
@@ -195,6 +252,7 @@ public final class DropService extends AccessibilityService {
         }
         scrolls.suspend();
         loading = true;
+        updateBraveEvents();
         int request = ++generation;
         int source = settings.source();
         Decks.run(this, db -> db.next(source), card -> {
@@ -206,7 +264,7 @@ public final class DropService extends AccessibilityService {
                 return;
             }
             Context theme = new ContextThemeWrapper(this, R.style.Theme_RecallDrop);
-            review = new Review(theme, card, true, limit, () -> {
+            review = new Review(theme, card, true, limit, this::allowed, () -> {
                 review = null;
                 long now = SystemClock.uptimeMillis();
                 scrolls.resetCount(now);

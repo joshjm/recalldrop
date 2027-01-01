@@ -10,11 +10,12 @@ import android.net.Uri;
 import java.io.IOException;
 import java.util.List;
 import java.util.Map;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
 final class CardAudio {
     private final Context context;
-    private final Settings settings;
+    private final BooleanSupplier allowed;
     private final AudioManager audio;
     private final Consumer<String> status;
     private final AudioAttributes attributes = new AudioAttributes.Builder()
@@ -26,12 +27,12 @@ final class CardAudio {
     private boolean requested;
     private boolean closed;
 
-    CardAudio(Context context, Consumer<String> status) {
+    CardAudio(Context context, BooleanSupplier allowed, Consumer<String> status) {
         this.context = context;
         this.status = status;
-        settings = new Settings(context);
+        this.allowed = allowed;
         audio = context.getSystemService(AudioManager.class);
-        holdForReview = settings.pauseMedia();
+        holdForReview = new Settings(context).pauseMedia();
         focus = new AudioFocusRequest.Builder(holdForReview ? AudioManager.AUDIOFOCUS_GAIN_TRANSIENT
                 : AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
                 .setAudioAttributes(attributes)
@@ -40,7 +41,7 @@ final class CardAudio {
     }
 
     void beginReview() {
-        if (holdForReview && !settings.interrupted()) requestFocus();
+        if (holdForReview && allowed.getAsBoolean()) requestFocus();
     }
 
     private void requestFocus() {
@@ -58,7 +59,7 @@ final class CardAudio {
     }
 
     void play(List<String> names, Map<String, Uri> files, boolean replay) {
-        if (closed || names.isEmpty() || settings.interrupted()) return;
+        if (closed || names.isEmpty() || !allowed.getAsBoolean()) return;
         stopClip();
         if (audio.getStreamVolume(AudioManager.STREAM_MUSIC) == 0) {
             status.accept("Media volume is off. Turn it up and tap Replay.");
@@ -83,7 +84,7 @@ final class CardAudio {
         player = new MediaPlayer();
         player.setAudioAttributes(attributes);
         player.setOnPreparedListener(p -> {
-            if (p == player && focused && !settings.interrupted()) p.start();
+            if (p == player && focused && allowed.getAsBoolean()) p.start();
             else if (p == player) stopClip();
         });
         player.setOnCompletionListener(p -> {

@@ -15,6 +15,8 @@ import java.util.Set;
 final class Settings {
     static final String RUNNING = "running", SOURCE = "source", TIMER = "timer", SCROLL = "scroll",
             EXCLUDED = "excluded", MEDIA = "media", AUTOPLAY = "autoplay", PAUSE_MEDIA = "pause_media";
+    static final String SELECTED_ONLY = "selected_only", SELECTED = "selected", QUIET = "quiet";
+    static final String BRAVE_PAGES = "brave_pages";
     private static final String CUSTOM_SECONDS = "custom_seconds";
     static final String CUSTOM_SCROLLS = "custom_scrolls";
     static final String RAMP = "scroll_ramp";
@@ -50,10 +52,22 @@ final class Settings {
     boolean running() { return prefs.getBoolean(RUNNING, false); }
     boolean autoplay() { return prefs.getBoolean(AUTOPLAY, true); }
     boolean pauseMedia() { return prefs.getBoolean(PAUSE_MEDIA, true); }
+    boolean bravePages() { return prefs.getBoolean(BRAVE_PAGES, false); }
     ScrollRamp.Mode ramp() {
         return ScrollRamp.Mode.valueOf(prefs.getString(RAMP, ScrollRamp.Mode.OFF.name()));
     }
-    Set<String> excluded() { return prefs.getStringSet(EXCLUDED, Collections.emptySet()); }
+
+    AppRules appRules() {
+        Set<String> quiet = prefs.getStringSet(QUIET, null);
+        if (quiet == null) {
+            TelecomManager calls = context.getSystemService(TelecomManager.class);
+            quiet = AppRules.defaultQuiet(calls == null ? null : calls.getDefaultDialerPackage());
+        }
+        return new AppRules(prefs.getBoolean(SELECTED_ONLY, false),
+                prefs.getStringSet(SELECTED, Collections.emptySet()),
+                prefs.getStringSet(EXCLUDED, Collections.emptySet()), quiet);
+    }
+
     String media() { return prefs.getString(MEDIA, null); }
 
     void setRunning(boolean running) { prefs.edit().putBoolean(RUNNING, running).apply(); }

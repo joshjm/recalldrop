@@ -12,7 +12,6 @@ import android.view.inputmethod.EditorInfo;
 import android.widget.ArrayAdapter;
 import android.widget.EditText;
 import android.widget.LinearLayout;
-import android.widget.RadioButton;
 import android.widget.ScrollView;
 import android.widget.Spinner;
 import android.widget.TextView;
@@ -105,8 +104,10 @@ public final class MainActivity extends Page {
 
         boolean enabled = accessibilityEnabled();
         boolean running = settings.running() && enabled && !settings.needsPhoneAccess();
+        AppRules rules = settings.appRules();
         ui.add(body, ui.heading("Automatic reviews"), 22);
-        String state = running ? "On · Paused during calls and on the lock screen."
+        String state = running && rules.emptySelection() ? "No pop-ups. Choose an app in App rules that isn't always quiet."
+                : running ? "On · Paused during calls and on the lock screen."
                 : enabled ? "Paused. Cards only appear when you start reviews."
                 : "Show a card over other apps without leaving them.";
         ui.add(body, ui.text(state, 15, R.color.secondary_text), 2);
@@ -122,9 +123,7 @@ public final class MainActivity extends Page {
         String intensity = mode.label;
         if (mode != ScrollRamp.Mode.OFF && settings.interval(false) == 0) intensity += " · Scrolling is off";
         body.addView(ui.option("Anti-brainrot", intensity, this::chooseRamp));
-        int excluded = settings.excluded().size();
-        body.addView(ui.option("Excluded apps", excluded == 0 ? "Choose where to hide cards" : excluded + " excluded",
-                () -> startActivity(new Intent(this, ExclusionsActivity.class))));
+        body.addView(ui.option("App rules", rules.summary(), this::appRules));
         ui.divider(body);
         ui.add(body, ui.heading("Audio and images"), 22);
         audioSwitch(R.string.pause_media, Settings.PAUSE_MEDIA, settings.pauseMedia());
@@ -155,6 +154,10 @@ public final class MainActivity extends Page {
         startActivity(new Intent(this, CardsActivity.class));
     }
 
+    private void appRules() {
+        startActivity(new Intent(this, AppRulesActivity.class));
+    }
+
     private void reviewNow() {
         if (review != null) return;
         int request = ++generation;
@@ -167,7 +170,7 @@ public final class MainActivity extends Page {
             } else if (settings.interrupted()) {
                 message("Reviews are paused during calls and while locked.");
             } else {
-                review = new Review(this, card, false, 1, () -> {
+                review = new Review(this, card, false, 1, () -> !settings.interrupted(), () -> {
                     review = null;
                     render();
                 }, this::message);
@@ -215,7 +218,7 @@ public final class MainActivity extends Page {
         for (ScrollRamp.Mode mode : ScrollRamp.Mode.values()) {
             String label = mode == ScrollRamp.Mode.OFF ? mode.label : mode.label + " · Every "
                     + mode.minutes + " min · " + mode.maxCards + (mode.maxCards == 1 ? " card max" : " cards max");
-            choices.addView(choice(label, mode == settings.ramp(), () -> {
+            choices.addView(ui.choice(label, mode == settings.ramp(), () -> {
                 settings.prefs.edit().putString(Settings.RAMP, mode.name()).apply();
                 dialog.dismiss();
                 render();
@@ -228,17 +231,6 @@ public final class MainActivity extends Page {
                 + "Resets after five minutes without scrolling, or when you lock, take a call or pause reviews.",
                 14, R.color.secondary_text), 12);
         dialog.show();
-    }
-
-    private RadioButton choice(String label, boolean checked, Runnable action) {
-        RadioButton option = new RadioButton(this);
-        option.setText(label);
-        option.setTextSize(16);
-        option.setMinHeight(ui.dp(48));
-        option.setPaddingRelative(ui.dp(8), ui.dp(4), ui.dp(8), ui.dp(4));
-        option.setChecked(checked);
-        option.setOnClickListener(v -> action.run());
-        return option;
     }
 
     private void chooseTrigger(boolean timer) {
@@ -255,7 +247,7 @@ public final class MainActivity extends Page {
         for (int i = Settings.CUSTOM; i < presets.length; i++) {
             int index = i;
             String label = index == Settings.CUSTOM ? custom : ReviewInterval.label(timer, presets[index]);
-            choices.addView(choice(label, index == selected, () -> {
+            choices.addView(ui.choice(label, index == selected, () -> {
                 dialog.dismiss();
                 if (index == Settings.CUSTOM) {
                     customTrigger(timer);
@@ -269,7 +261,7 @@ public final class MainActivity extends Page {
             }));
             if (!timer && index == Settings.CUSTOM) {
                 TextView help = ui.text("Scroll counts are estimates. For feeds that miss swipes, like Instagram Reels, "
-                        + "set a timer too. Check reviews are on, cards are due and the app isn't excluded.",
+                        + "set a timer too. Check reviews are on, cards are due and App rules allow this app.",
                         14, R.color.secondary_text);
                 help.setPadding(ui.dp(8), ui.dp(4), ui.dp(8), ui.dp(8));
                 choices.addView(help);
@@ -342,6 +334,8 @@ public final class MainActivity extends Page {
     private void setup() {
         if (settings.interval(true) == 0 && settings.interval(false) == 0) {
             message("Choose a timer or scroll count first.");
+        } else if (settings.appRules().emptySelection()) {
+            appRules();
         } else if (settings.needsPhoneAccess()) {
             new MaterialAlertDialogBuilder(this).setTitle("Stay quiet during calls")
                     .setMessage("Phone access lets RecallDrop stop cards and audio when your phone rings or a call begins. "

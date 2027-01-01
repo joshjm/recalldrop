@@ -9,6 +9,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.RadioButton;
 import android.widget.TextView;
 
 import com.google.android.material.button.MaterialButton;
@@ -71,6 +72,17 @@ final class Ui {
         title.setPadding(0, 0, 0, dp(6));
         androidx.core.view.ViewCompat.setAccessibilityHeading(title, true);
         return title;
+    }
+
+    RadioButton choice(String label, boolean checked, Runnable action) {
+        RadioButton option = new RadioButton(context);
+        option.setText(label);
+        option.setTextSize(16);
+        option.setMinHeight(dp(48));
+        option.setPaddingRelative(dp(8), dp(4), dp(8), dp(4));
+        option.setChecked(checked);
+        option.setOnClickListener(v -> action.run());
+        return option;
     }
 
     MaterialButton button(String label, boolean primary, Runnable action) {

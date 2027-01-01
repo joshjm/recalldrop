@@ -37,6 +37,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
 final class Review {
@@ -47,6 +48,7 @@ final class Review {
     private final Ui ui;
     private final Dialog dialog;
     private final boolean overlay;
+    private final BooleanSupplier allowed;
     private long questionShownAt = LOADING;
     private Card card;
     private final int deck;
@@ -69,10 +71,12 @@ final class Review {
     private final Consumer<String> error;
     private boolean graded;
 
-    Review(Context context, Card card, boolean overlay, int limit, Runnable closed, Consumer<String> error) {
+    Review(Context context, Card card, boolean overlay, int limit, BooleanSupplier allowed,
+           Runnable closed, Consumer<String> error) {
         this.card = card;
         this.error = error;
         this.overlay = overlay;
+        this.allowed = allowed;
         settings = new Settings(context);
         deck = settings.source();
         burst = new ReviewBurst(limit, card);
@@ -119,7 +123,7 @@ final class Review {
         sheet.addView(media);
         audioStatus = ui.text("", 14, R.color.error);
         audioStatus.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        audio = new CardAudio(context, message -> {
+        audio = new CardAudio(context, allowed, message -> {
             audioStatus.setText(message);
             audioStatus.setVisibility(message.isEmpty() ? View.GONE : View.VISIBLE);
         });
@@ -167,7 +171,7 @@ final class Review {
 
     private void monitor() {
         if (!dialog.isShowing()) return;
-        if (settings.interrupted()) dismiss();
+        if (!allowed.getAsBoolean()) dismiss();
         else handler.postDelayed(this::monitor, 500);
     }
 
@@ -266,7 +270,7 @@ final class Review {
     }
 
     private void enableFace(List<String> sounds, Map<String, Uri> files, boolean answer, String problem) {
-        if (settings.interrupted()) {
+        if (!allowed.getAsBoolean()) {
             dismiss();
             return;
         }
@@ -349,7 +353,7 @@ final class Review {
     }
 
     private void submit(int ease) {
-        if (graded || !dialog.isShowing() || settings.interrupted()) return;
+        if (graded || !dialog.isShowing() || !allowed.getAsBoolean()) return;
         graded = true;
         Card submitted = card;
         long tapped = SystemClock.elapsedRealtime();
@@ -401,7 +405,7 @@ final class Review {
 
     private boolean current(int request) {
         if (request != generation || !dialog.isShowing()) return false;
-        if (!settings.running() || settings.source() != deck || settings.interrupted()) {
+        if (!allowed.getAsBoolean() || settings.source() != deck) {
             dismiss();
             return false;
         }

@@ -41,6 +41,53 @@ public class ScrollCounterTest {
         assertTrue(counter.accept(2600, 1, -1));
     }
 
+    @Test public void openingPostsAndRestoringTheFeedPreservesOnlyActualSwipes() {
+        ScrollCounter counter = new ScrollCounter();
+        counter.reset(0);
+        for (int t : new int[]{900, 1390, 1880}) assertFalse(counter.accept(t, 5, -1));
+        counter.navigate(3000);
+        assertFalse(counter.accept(2958, 5, -1, true));
+        assertFalse(counter.accept(3160, 5, -1, true));
+        assertFalse(counter.accept(3680, 5, -1, true));
+        assertFalse(counter.accept(4100, 5, -1));
+        counter.navigate(5100);
+        assertFalse(counter.accept(5260, 5, -1, true));
+        assertTrue(counter.accept(6200, 5, -1, true));
+    }
+
+    @Test public void navigationDoesNotCancelAnAlreadyEarnedReviewOrRestartTheRamp() {
+        ScrollCounter counter = new ScrollCounter();
+        counter.startSession(ScrollRamp.Mode.INTENSE);
+        counter.reset(0);
+        for (int i = 1; i <= 5; i++) {
+            counter.navigate(i * 30_000L - 900);
+            assertEquals(i == 5, counter.accept(i * 30_000L, 6, -1));
+        }
+        counter.navigate(150_100);
+        assertEquals(250, counter.delay(150_100));
+        assertFalse(counter.accept(150_160, 6, -1, true));
+        assertEquals(0, counter.delay(150_350));
+    }
+
+    @Test public void aWindowAnnouncementDoesNotHideRealPageChanges() {
+        ScrollCounter counter = new ScrollCounter();
+        counter.reset(0);
+        for (int i = 1; i <= 5; i++) {
+            long t = 700 + i * 490L;
+            counter.navigate(t);
+            assertEquals(i == 5, counter.accept(t + 80, 5, i));
+        }
+    }
+
+    @Test public void returningFocusAfterACardUsesTheNormalPostReviewGuard() {
+        ScrollCounter counter = new ScrollCounter();
+        counter.resetCount(2000);
+        counter.resume(2000);
+        counter.navigate(2020);
+        assertFalse(counter.accept(2060, 1, -1, true));
+        assertTrue(counter.accept(2650, 1, -1, true));
+    }
+
     @Test public void timerResetClearsPartialSwipesAndPendingScrollSettle() {
         for (int swipes : new int[]{4, 5}) {
             ScrollCounter counter = new ScrollCounter();
@@ -109,11 +156,51 @@ public class ScrollCounterTest {
         }
     }
 
+    @Test public void aSnappingListWithSlowSettlingFramesCountsEachDragOnce() {
+        ScrollCounter counter = new ScrollCounter();
+        counter.reset(0);
+        int[][] drags = {
+                {0, 121, 268, 372},
+                {1249, 1396, 1593, 1751, 1958},
+                {2884, 3062, 3212, 3427, 3609},
+                {4300, 4420, 4570, 4780},
+                {5600, 5750, 5930}
+        };
+        for (int i = 0; i < drags.length; i++) {
+            for (int time : drags[i]) {
+                assertEquals(i == 4 && time == 5600, counter.accept(1000 + time, 5, -1));
+            }
+        }
+    }
+
     @Test public void intermediatePageIndicesAreOneSwipeButTheNextSwipeStillCounts() {
         ScrollCounter counter = new ScrollCounter();
         counter.reset(0);
         for (int i = 0; i <= 6; i++) assertFalse(counter.accept(1000 + i * 36, 2, i + 1));
         assertTrue(counter.accept(1490, 2, 8));
+    }
+
+    @Test public void returningToANonzeroPageDoesNotCountTheDragAndTheLandingTwice() {
+        ScrollCounter counter = new ScrollCounter();
+        counter.reset(0);
+        for (int swipe = 0; swipe < 5; swipe++) {
+            long start = 1000 + swipe * 1400L;
+            boolean triggered = false;
+            for (int offset : new int[]{0, 117, 246, 348, 483, 616, 718}) {
+                int index = 48 + swipe + (offset < 483 ? 0 : 1);
+                int page = ScrollCounter.pageIndex(true, -1, index, index, 100);
+                triggered |= counter.accept(start + offset, 5, page);
+            }
+            assertEquals(swipe == 4, triggered);
+        }
+    }
+
+    @Test public void anIsolatedRepeatDoesNotHideTheNextFastSwipe() {
+        ScrollCounter counter = new ScrollCounter();
+        counter.reset(0);
+        assertFalse(counter.accept(1000, 2, 48));
+        assertFalse(counter.accept(1410, 2, 48));
+        assertTrue(counter.accept(1490, 2, 49));
     }
 
     @Test public void aPageReportedAgainAfterReviewIsNotANewSwipe() {

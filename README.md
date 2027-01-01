@@ -61,7 +61,7 @@ mode brings cards closer together as you keep scrolling.
 |:---:|:---:|:---:|:---:|
 | <img src="docs/home.png?v=1.5.0" width="210" alt="Study sampler ready to review in light mode, with automatic reviews paused."> | <img src="docs/deck.png?v=1.5.0" width="210" alt="Dark home screen with Study sampler selected in AnkiDroid and a Start reviews button."> | <img src="docs/timer.png?v=1.5.0" width="210" alt="Timer set to Off, with Custom and presets from 15 seconds to one hour."> | <img src="docs/scrolling.png?v=1.5.0" width="210" alt="Scroll count set to one, with Custom and a reminder about timer backup."> |
 
-| Anti-brainrot | Audio and images | Excluded apps |
+| Anti-brainrot | Audio and images | Global exclusions (formerly Excluded apps) |
 |:---:|:---:|:---:|
 | <img src="docs/ramp.png?v=1.5.0" width="240" alt="Standard selected: one step every five active minutes, up to three due cards per swipe."> | <img src="docs/media.png?v=1.5.0" width="240" alt="Pause background media and Autoplay each side switched on above Media folder."> | <img src="docs/exclusions.png?v=1.5.0" width="240" alt="Camera and Messaging excluded from automatic reviews and card audio."> |
 
@@ -71,13 +71,12 @@ mode brings cards closer together as you keep scrolling.
    on Android 8.1 or later. The built-in sample deck is Spanish. Use your own
    cards or [import either optional deck](#try-the-sample-decks).
    Manual reviews don't require phone or accessibility access.
-2. Under **Automatic reviews**, set **Timer**, **Scrolling**, or both. Choose
-   **Excluded apps** to keep specific apps free of cards. Check any calling
-   apps you use that don't report calls to Android.
+2. Under **Automatic reviews**, set **Timer**, **Scrolling**, or both. Open
+   [App rules](#app-rules) to choose where pop-ups are allowed.
 3. Tap **Set up pop-ups**. On phones, allow phone state access for call
    detection. In Android Accessibility settings, enable **RecallDrop**. Return
    to the app and tap **Start reviews**. To try it quickly, set the timer to
-   15 seconds and go to the home screen.
+   15 seconds and open an allowed app.
 4. Use **Pause** on a pop-up or **Pause reviews** in the app to stop automatic
    reviews. **Skip** and Back dismiss a card immediately without rating it.
    Automatic pop-ups ignore touches that start outside while loading or in
@@ -100,6 +99,40 @@ both counts. Both start fresh when the card or group closes. For example,
 if the timer goes off after four of five swipes, it takes five new swipes
 to trigger another card. If scrolling wins, you get the full timer again.
 This doesn't reset your Anti-brainrot progress.
+
+### App rules
+
+For cards only in certain apps, open **Automatic reviews → App rules**, choose
+**Selected apps only**, then open **Selected apps**. Search for Instagram,
+Reddit and the app you use for Shorts.
+
+**Watching YouTube Shorts in Brave?** Select **Brave**, not YouTube. If
+swipes aren't reported, turn on **Scrolling** and **App rules → Count Brave
+page changes**. This option is off by default. It estimates page changes
+from the types and timing of two Android events while Brave is eligible.
+Other page changes in **any Brave tab** may count. RecallDrop doesn't read
+URLs, typed text or page contents and can't limit reviews to one site.
+If you use the **YouTube** app instead, selecting it includes regular videos
+as well as Shorts. Use **Timer** as a backup in either app, especially
+when the YouTube app doesn't report swipes.
+
+| Setting | Where automatic reviews appear |
+|:---|:---|
+| **Global** (default) | In eligible apps except **Global exclusions**. Your old **Excluded apps** list is kept here. |
+| **Selected apps only** | Only in **Selected apps**. An empty list means no pop-ups. Global exclusions don't apply in this mode. |
+| **Always quiet** | No pop-ups or card audio in these apps, even if selected. This list overrides both modes. |
+
+Changes save immediately. Switching modes keeps all three lists. Messenger,
+WhatsApp and the default phone app (when Android identifies it) start in
+**Always quiet**. Edit this list to add other calling or messaging apps.
+Calls reported to Android and the lock screen stay protected regardless of
+your lists. Changing app rules never starts paused reviews or limits
+**Review now**.
+
+Swipes in a feed and its posts count toward the same review. RecallDrop
+filters list-position updates around screen changes so opening a post and
+going back don't count as extra swipes. Switching to a quiet app cancels
+pending pop-ups and stops any open review and its audio.
 
 ### Anti-brainrot
 
@@ -128,8 +161,9 @@ the intensity or scroll count. Progress is kept in memory only.
 
 ### If cards stop or appear too often
 
-**No cards?** Check that the selected deck has due cards and the app isn't
-excluded. If an earlier version paused reviews, tap **Start reviews**.
+**No cards?** Check that the selected deck has due cards and **App rules**
+permits pop-ups in this app. Look in **Always quiet** too. If an earlier
+version paused reviews, tap **Start reviews**.
 If Android reconnects the accessibility service while you stay in the same
 app, go Home and return. RecallDrop waits for Android to identify the
 foreground app so it can respect exclusions.
@@ -239,7 +273,8 @@ to lower their volume instead.
 ## Privacy and limits
 
 - The accessibility service uses foreground app identifiers, scroll events
-  and page selection indexes from recognized pagers.
+  and page selection indexes from recognized pagers. The optional Brave
+  fallback checks Android change flags, view classes and event times.
   It doesn't retrieve window contents, perform gestures or store an app usage
   history. The app has no Internet permission. The Android folder picker grants
   read access to the selected folder; **Unlink folder** releases it. Deck
@@ -247,7 +282,8 @@ to lower their volume instead.
   files are kept after a successful copy.
 - Phone state is used to suppress cards while ringing and during calls. The
   app doesn't request contacts, call logs, microphone or dialing permissions.
-  Locking the device or switching to an excluded app dismisses a pop-up.
+  Locking the device or switching to an app outside your rules dismisses
+  a pop-up. Your app lists are saved locally, not your browsing activity.
 - The timer runs while an eligible screen is active. Scrolls are estimates
   based on events apps report to Android; some apps report none. Either
   trigger can show a card, then both restart. No cards appear when none are due.

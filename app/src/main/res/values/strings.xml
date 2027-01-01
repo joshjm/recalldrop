@@ -6,5 +6,10 @@
     <string name="unavailable">Deck unavailable</string>
     <string name="autoplay">Autoplay each side</string>
     <string name="pause_media">Pause background media</string>
-    <string name="service_description">Shows review cards over other apps. Uses app names, scroll events and page changes to time cards and respect your exclusions. Does not read screen contents, tap controls, save usage history or send data anywhere. Pause in RecallDrop or on any card.</string>
+    <string name="brave_pages">Count Brave page changes</string>
+    <string name="global_rules">Show cards in all apps except Global exclusions and Always quiet.</string>
+    <string name="no_selected_apps">No pop-ups yet. Choose at least one app in Selected apps.</string>
+    <string name="all_selected_quiet">No pop-ups. All selected apps are also in Always quiet.</string>
+    <string name="selected_rules">Show cards only in Selected apps. Always quiet takes priority.</string>
+    <string name="service_description">Shows review cards over other apps. Uses app names, scroll events and page changes to time cards and respect your app rules. Does not read screen contents, tap controls, save usage history or send data anywhere. Pause in RecallDrop or on any card.</string>
 </resources>
