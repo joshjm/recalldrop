@@ -1,0 +1,9 @@
+<resources>
+    <string name="app_name">RecallDrop</string>
+    <string name="connect_anki">Connect AnkiDroid</string>
+    <string name="restore_anki">Select AnkiDroid below to restore access.</string>
+    <string name="add_cards">Add cards</string>
+    <string name="unavailable">Deck unavailable</string>
+    <string name="autoplay">Autoplay each side</string>
+    <string name="service_description">Shows review cards over other apps. Uses app names and scroll events to time cards and respect your exclusions. Does not read screen contents, tap controls, save usage history or send data anywhere. Pause in RecallDrop or on any card.</string>
+</resources>

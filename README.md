@@ -1,2 +1,98 @@
-# recalldrop
-Free, offline Android flashcards over other apps, with timed and scroll-triggered reviews, app exclusions and AnkiDroid support.
+# RecallDrop
+
+Review a flashcard without switching apps. RecallDrop shows one due card after a
+timer or a series of scrolls. Reveal the answer, rate it, or skip it and return
+to what you were doing. Free, offline, and without ads or accounts.
+
+## Get started
+
+1. Install the signed APK from [Releases](https://github.com/joshjm/recalldrop/releases)
+   on Android 8.1 or later. Open **RecallDrop → Review now** to try the sample
+   Spanish cards. Manual reviews need no special access.
+2. Under **Automatic reviews**, set **Timer**, **Scrolling**, or both. Choose
+   **Excluded apps** to keep specific apps free of cards. Check any calling
+   apps you use that don't report calls to Android.
+3. Tap **Set up pop-ups**. On phones, allow phone state access for call
+   detection. In Android Accessibility settings, enable **RecallDrop**. Return
+   to the app and tap **Start reviews**. To try it quickly, set the timer to
+   15 seconds and go to the home screen.
+4. Use **Pause** on a pop-up or **Pause reviews** in the app to stop automatic
+   reviews. **Skip**, Back and tapping outside a card dismiss it without rating
+   it, so the same card can come up again.
+
+Android may restrict accessibility services for apps installed from a file.
+Review the app and the permissions first. Only enable the service if you trust
+the app and your device permits it. Manual reviews work without the service.
+
+### Add your own cards
+
+Open **My cards** to add a card, tap an existing card to edit or delete it,
+or choose **Import text** to paste cards or open a UTF-8 file. Use one card
+per line, separating front and back with a tab or `|`. For example:
+
+```text
+What is the capital of Japan? | Tokyo
+Listen [sound:hola.mp3] | Hello
+```
+
+Imports append to **My cards**. Saving cards switches to that source. Use
+**Review source** to switch back. Local reviews start at one minute for
+**Again**, ten minutes for **Hard**, one day for **Good**, or four days for
+**Easy**. Successful reviews increase the interval up to one year.
+
+### Use AnkiDroid
+
+Open the desired deck in AnkiDroid first, then choose **Review source →
+AnkiDroid** and grant database access. RecallDrop gets the next due card from
+the selected deck. Ratings go back to AnkiDroid's scheduler, not to a local
+copy. It does not import `.apkg` files. Use AnkiDroid directly for images,
+complex formatting, scripts and interactive templates.
+
+### Play audio
+
+Use a `[sound:filename.mp3]` tag on either side. Under **Audio folder**, select
+the folder containing those files. For AnkiDroid, select `collection.media`
+if Android makes it available. Otherwise copy the audio files into a folder
+under Documents and select that folder. Match filenames exactly, including
+capitalization. Subfolders aren't searched.
+
+**Autoplay each side** plays the visible side's clips in order. **Replay**
+works even with autoplay off. Playback uses Android media volume and stops
+on reveal, dismissal or call interruption. If you hear nothing, check media
+volume, audio output, the selected folder and Android codec support.
+
+## Privacy and limits
+
+- The accessibility service uses foreground app identifiers and scroll events.
+  It doesn't retrieve window contents, perform gestures or store an app usage
+  history. The app has no Internet permission. The Android folder picker grants
+  read access to the selected folder; **Unlink** releases it.
+- Phone state is used to suppress cards while ringing and during calls. The
+  app doesn't request contacts, call logs, microphone or dialing permissions.
+  Locking the device or switching to an excluded app dismisses a pop-up.
+- The timer runs while an eligible screen is active. Scrolls are estimates
+  based on events apps report to Android; some apps report none. Either
+  trigger can show a card, then both restart. No cards appear when none are due.
+  Android, device policies or battery management may limit background operation.
+- Local cards and schedules are stored in the app. Uninstalling clears them;
+  keep your source files. AnkiDroid cards and linked media stay separate.
+
+## Build
+
+Use JDK 17 and an Android SDK with platform 35 and Build Tools 35.0.0. Set
+`ANDROID_HOME` or configure `sdk.dir` in an untracked `local.properties`.
+
+```sh
+./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
+./gradlew :app:assembleRelease
+```
+
+The installable development build is `app/build/outputs/apk/debug/app-debug.apk`.
+The release build at `app/build/outputs/apk/release/app-release-unsigned.apk`
+must be signed separately. Keep signing keys out of the repository.
+
+For a device check, try the sample deck, import a two-sided audio card, and
+review a due card from AnkiDroid. Test timer and scrolling separately, then
+exclude the foreground app, lock the screen, and interrupt playback with an
+incoming call. Verify **Skip** leaves the card due and **Good** advances the
+queue.

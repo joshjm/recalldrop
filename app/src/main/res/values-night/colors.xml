@@ -1,0 +1,13 @@
+<resources>
+    <color name="ink">#E0ECE7</color>
+    <color name="secondary_text">#B4C7C1</color>
+    <color name="page">#101816</color>
+    <color name="surface">#202C29</color>
+    <color name="primary">#85DBC7</color>
+    <color name="on_primary">#00382F</color>
+    <color name="tonal">#16473D</color>
+    <color name="on_tonal">#C5F7E9</color>
+    <color name="line">#374943</color>
+    <color name="error">#FFB4A9</color>
+    <bool name="light_bars">false</bool>
+</resources>
