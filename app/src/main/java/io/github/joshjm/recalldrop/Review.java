@@ -1,5 +1,6 @@
 package io.github.joshjm.recalldrop;
 
+import android.annotation.SuppressLint;
 import android.app.Dialog;
 import android.content.Context;
 import android.content.Intent;
@@ -26,6 +27,8 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
+import androidx.core.view.OneShotPreDrawListener;
+
 import com.google.android.material.button.MaterialButton;
 
 import java.util.ArrayList;
@@ -37,11 +40,14 @@ import java.util.Set;
 import java.util.function.Consumer;
 
 final class Review {
+    private static final long LOADING = -1;
     private static final int[] GRADE_TEXT = {R.color.again, R.color.hard, R.color.good, R.color.easy};
     private static final int[] GRADE_FILL = {R.color.again_background, R.color.hard_background,
             R.color.good_background, R.color.easy_background};
     private final Ui ui;
     private final Dialog dialog;
+    private final boolean overlay;
+    private long questionShownAt = LOADING;
     private Card card;
     private final int deck;
     private final TextView source;
@@ -66,6 +72,7 @@ final class Review {
     Review(Context context, Card card, boolean overlay, int limit, Runnable closed, Consumer<String> error) {
         this.card = card;
         this.error = error;
+        this.overlay = overlay;
         settings = new Settings(context);
         deck = settings.source();
         burst = new ReviewBurst(limit, card);
@@ -119,6 +126,7 @@ final class Review {
         actions = ui.column(0);
         ui.add(sheet, actions, 10);
         dialog.setContentView(sheet);
+        if (overlay) guardOutsideTaps(window);
         dialog.setOnDismissListener(d -> {
             generation++;
             handler.removeCallbacksAndMessages(null);
@@ -126,6 +134,17 @@ final class Review {
             destroyWebView();
             closed.run();
         });
+    }
+
+    @SuppressLint("ClickableViewAccessibility") // Filters unhandled touches, not a click target.
+    private void guardOutsideTaps(Window window) {
+        // Android can cancel on UP, even for a press that started before the question appeared.
+        window.getDecorView().setOnTouchListener((view, event) ->
+                blockOutsideTap(questionShownAt, event.getDownTime()));
+    }
+
+    static boolean blockOutsideTap(long shownAt, long downTime) {
+        return shownAt == LOADING || downTime - shownAt < 1_000;
     }
 
     private MaterialButton headerAction(String label, Runnable action) {
@@ -261,8 +280,15 @@ final class Review {
             if (settings.autoplay()) audio.play(available, files, false);
         }
         if (problem != null) linkMedia(problem);
-        if (answer) showGrades();
-        else actions.addView(reviewButton("Show answer", R.color.ink, R.color.reveal, () -> render(true)));
+        if (answer) {
+            showGrades();
+        } else {
+            MaterialButton reveal = reviewButton("Show answer", R.color.ink, R.color.reveal, () -> render(true));
+            actions.addView(reveal);
+            if (overlay) {
+                OneShotPreDrawListener.add(reveal, () -> questionShownAt = SystemClock.uptimeMillis());
+            }
+        }
     }
 
     private MaterialButton reviewButton(String label, int text, int background, Runnable action) {
@@ -342,6 +368,7 @@ final class Review {
             error.accept("Rating not saved. " + message);
         });
         if (advance) {
+            questionShownAt = LOADING;
             audio.stopClip();
             replay.setVisibility(View.INVISIBLE);
             actions.setVisibility(View.INVISIBLE);

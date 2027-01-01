@@ -79,8 +79,11 @@ mode brings cards closer together as you keep scrolling.
    to the app and tap **Start reviews**. To try it quickly, set the timer to
    15 seconds and go to the home screen.
 4. Use **Pause** on a pop-up or **Pause reviews** in the app to stop automatic
-   reviews. **Skip**, Back and tapping outside a card dismiss it without rating
-   it, so the same card can come up again.
+   reviews. **Skip** and Back dismiss a card immediately without rating it.
+   Automatic pop-ups ignore touches that start outside while loading or in
+   the first second of each new question, even if you lift your finger later.
+   After that, tap outside to dismiss without rating. Revealing the answer
+   doesn't restart that second.
 
 Android may restrict accessibility services for apps installed from a file.
 Review the app and the permissions first. Only enable the service if you trust
@@ -91,6 +94,12 @@ seconds, minutes or hours (1 second to 24 hours). **Scrolling → Custom**
 accepts 1 to 10,000 scrolls. Tap **Save** to apply the value or **Cancel**
 to keep the previous setting. Existing presets still work. Turning both
 triggers off pauses reviews; choosing a new interval doesn't restart them.
+
+**Timer and Scrolling reset together.** Whichever triggers first clears
+both counts. Both start fresh when the card or group closes. For example,
+if the timer goes off after four of five swipes, it takes five new swipes
+to trigger another card. If scrolling wins, you get the full timer again.
+This doesn't reset your Anti-brainrot progress.
 
 ### Anti-brainrot
 
@@ -107,8 +116,9 @@ you scroll, the more often you see a card. Your saved count stays the same.
 With **Standard** and a base of five swipes, you start at one card every
 five swipes. After five active minutes it takes four swipes, then three,
 two and one. Each further step adds one more due card per swipe, up to
-three. Rate a card to see the next one. **Skip**, Back or tapping outside
-ends the group. Timer and manual reviews always show one card.
+three. Rate a card to see the next one. **Skip** or Back ends the group
+immediately. An outside tap works after the first second of each card.
+Timer and manual reviews always show one card.
 
 The session follows you between eligible apps. Gaps of up to 30 seconds
 between swipes count, so watching a short clip counts too. Longer gaps,
@@ -249,6 +259,13 @@ incoming call. With the timer set to 15 seconds, stay on the same screen
 after hanging up or unlocking. A fresh card should appear after the interval,
 but not if you switched to an excluded app during the call. Verify **Skip**
 leaves the card due and **Good** advances the queue.
+
+With Anti-brainrot off, set 15 seconds and five scrolls. Scroll four times,
+let the timer show a card, then press outside immediately. Hold for over a
+second and release. The card should stay open until a new outside tap.
+Close it and check that one swipe does nothing. Finish the five swipes just
+before the timer would fire, then skip the card. The next timed card should
+wait a full 15 seconds from Skip.
 
 ## Japanese audio credit
 

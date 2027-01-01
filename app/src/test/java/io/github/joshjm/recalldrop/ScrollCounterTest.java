@@ -41,6 +41,19 @@ public class ScrollCounterTest {
         assertTrue(counter.accept(2600, 1, -1));
     }
 
+    @Test public void timerResetClearsPartialSwipesAndPendingScrollSettle() {
+        for (int swipes : new int[]{4, 5}) {
+            ScrollCounter counter = new ScrollCounter();
+            counter.reset(0);
+            for (int i = 1; i <= swipes; i++) assertEquals(i == 5, counter.accept(i * 1000, 5, i));
+            long timer = swipes * 1000L + 100;
+            if (swipes == 5) assertTrue(counter.delay(timer) > 0);
+            counter.reset(timer);
+            assertEquals(0, counter.delay(timer));
+            for (int i = 1; i <= 5; i++) assertEquals(i == 5, counter.accept(timer + i * 1000, 5, i));
+        }
+    }
+
     @Test public void countsFiveRapidSwipesWhetherTheFeedReportsFramesPagesOrBoth() {
         for (String mode : List.of("frames", "pages", "both", "selected")) {
             ScrollCounter counter = new ScrollCounter();
