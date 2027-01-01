@@ -1,12 +1,40 @@
 # RecallDrop
 
-Review a flashcard without switching apps. RecallDrop shows one due card after a
-timer or a series of scrolls. Reveal the answer, rate it, or skip it and return
-to what you were doing. Free, offline, and without ads or accounts.
+Review a flashcard without leaving the app you're using. Choose a timer or a
+scroll count, then answer one card at a time from your own deck or AnkiDroid.
+Free and offline on Android 8.1+, with no ads or accounts.
+
+**[Download the latest APK](https://github.com/joshjm/recalldrop/releases/latest)** ·
+[Watch both videos](https://joshjm.github.io/recalldrop/) ·
+[Set up reviews](#get-started)
+
+<a href="https://joshjm.github.io/recalldrop/">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/social.png">
+    <img src="docs/preview.gif" width="1024" alt="Watch RecallDrop show a Spanish flashcard while scrolling through a travel article.">
+  </picture>
+</a>
+
+## See it in action
+
+- [20-second portrait reel](https://joshjm.github.io/recalldrop/RecallDrop-reel.mp4) — See a question appear as you scroll, reveal the answer and try an audio card.
+- [42-second walkthrough](https://joshjm.github.io/recalldrop/RecallDrop-demo.mp4) — Choose a deck, set the pace, exclude apps and grade a card.
+
+### Review without switching apps
+
+| Question | Answer and rating | Audio replay |
+|:---:|:---:|:---:|
+| <img src="docs/question.png" width="240" alt="A Spanish question appears over a travel article, with Skip and Show answer."> | <img src="docs/answer.png" width="240" alt="The answer is revealed with Again, Hard, Good and Easy ratings."> | <img src="docs/audio.png" width="240" alt="A dark-mode music card asks which chord is playing and offers Replay."> |
+
+### Choose when cards appear
+
+| Review settings | Timer | Excluded apps |
+|:---:|:---:|:---:|
+| <img src="docs/home.png" width="240" alt="Home screen with six cards due, automatic reviews on and a Pause reviews button."> | <img src="docs/timer.png" width="240" alt="Timer choices from 15 seconds to one hour, with 10 minutes selected."> | <img src="docs/exclusions.png" width="240" alt="Camera and Messaging are checked so cards will not appear in those apps."> |
 
 ## Get started
 
-1. Install the signed APK from [Releases](https://github.com/joshjm/recalldrop/releases)
+1. Install the signed APK from the [latest release](https://github.com/joshjm/recalldrop/releases/latest)
    on Android 8.1 or later. Open **RecallDrop → Review now** to try the sample
    Spanish cards. Manual reviews need no special access.
 2. Under **Automatic reviews**, set **Timer**, **Scrolling**, or both. Choose

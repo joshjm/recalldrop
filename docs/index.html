@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Watch RecallDrop · Flashcards as you scroll</title>
+  <meta name="description" content="See how RecallDrop brings one flashcard at a time to your Android screen. Watch the 20-second reel or follow the 42-second walkthrough.">
+  <meta property="og:title" content="RecallDrop · Flashcards as you scroll">
+  <meta property="og:image" content="https://joshjm.github.io/recalldrop/social.png">
+  <meta property="og:image:alt" content="A RecallDrop flashcard over a travel article on Android.">
+  <meta name="theme-color" content="#f7faf8">
+  <link rel="icon" href="icon.png" type="image/png">
+  <style>
+    * { box-sizing: border-box }
+    body {
+      margin: 0 auto;
+      padding: 0 clamp(1rem, 5vw, 4rem);
+      max-width: 78rem;
+      font: 1rem/1.5 system-ui, sans-serif;
+      color: #162422;
+      background: #f7faf8;
+    }
+    header, footer, .brand, figcaption {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: .75rem;
+    }
+    header, footer { padding: 1.25rem 0; flex-wrap: wrap }
+    header { border-bottom: 1px solid #cadbd5 }
+    .brand { font-size: 1.25rem; font-weight: 700; letter-spacing: -.03em }
+    a { color: #006a5d; text-underline-offset: .18em }
+    a:hover { color: #073c32 }
+    :focus-visible { outline: 3px solid #006a5d; outline-offset: 4px }
+    .install {
+      padding: .75rem 1.15rem;
+      font-weight: 650;
+      text-decoration: none;
+      background: #006a5d;
+      color: white;
+      border-radius: 2rem;
+    }
+    .install:hover { color: white; background: #073c32 }
+    h1 {
+      margin: clamp(2rem, 5vw, 3.5rem) 0 .65rem;
+      font-size: clamp(2.3rem, 5vw, 4rem);
+      letter-spacing: -.04em;
+      line-height: 1.06;
+      color: #073c32;
+      text-wrap: balance;
+    }
+    p { margin: 0; color: #475956 }
+    main > p { font-size: 1.125rem; max-width: 60ch }
+    section {
+      display: grid;
+      grid-template-columns: minmax(0, 256fr) minmax(0, 81fr);
+      gap: clamp(1.25rem, 3vw, 2.5rem);
+      margin: 2rem 0;
+    }
+    figure { margin: 0 }
+    video {
+      display: block;
+      width: 100%;
+      height: auto;
+      aspect-ratio: 16 / 9;
+      background: #073c32;
+      border-radius: 1rem;
+    }
+    .reel video { aspect-ratio: 9 / 16 }
+    figcaption { margin-top: .75rem; flex-wrap: wrap; gap: .25rem .6rem }
+    figcaption strong { font-weight: 650 }
+    figcaption span { color: #475956; font-variant-numeric: tabular-nums }
+    footer { border-top: 1px solid #cadbd5; font-size: .95rem }
+    @media (max-width: 44rem) {
+      section { grid-template-columns: 1fr; gap: 2rem }
+      .reel { width: min(100%, 19rem); justify-self: center }
+      header, footer { padding: 1rem 0 }
+      .brand { gap: .5rem; font-size: 1.1rem }
+      .install { padding-inline: .9rem; font-size: .94rem }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand"><img src="icon.png" alt="" width="36" height="36">RecallDrop</div>
+    <a class="install" href="https://github.com/joshjm/recalldrop/releases/latest">Download APK</a>
+  </header>
+  <main>
+    <h1>Flashcards as you scroll.</h1>
+    <p>See how to review a card without leaving your app, replay a sound and choose when the next question appears.</p>
+    <section aria-label="RecallDrop videos">
+      <figure>
+        <video controls playsinline preload="none" poster="social.png" width="1920" height="1080"
+               src="RecallDrop-demo.mp4" aria-label="RecallDrop setup and review walkthrough">
+          <a href="RecallDrop-demo.mp4">Download the walkthrough</a>
+        </video>
+        <figcaption><strong>Setup and review walkthrough</strong><span>0:42</span></figcaption>
+      </figure>
+      <figure class="reel">
+        <video controls playsinline preload="metadata" width="1080" height="1920"
+               src="RecallDrop-reel.mp4" aria-label="RecallDrop portrait reel">
+          <a href="RecallDrop-reel.mp4">Download the reel</a>
+        </video>
+        <figcaption><strong>Quick look</strong><span>0:20</span></figcaption>
+      </figure>
+    </section>
+  </main>
+  <footer>
+    <p>Free and offline · Android 8.1 or later</p>
+    <a href="https://github.com/joshjm/recalldrop">Source and setup guide on GitHub</a>
+  </footer>
+</body>
+</html>
