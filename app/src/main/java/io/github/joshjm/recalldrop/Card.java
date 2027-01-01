@@ -1,5 +1,6 @@
 package io.github.joshjm.recalldrop;
 
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -15,10 +16,10 @@ record Card(long id, int ordinal, String front, String back, int interval, Strin
     static final String[] SOURCES = {"Sample deck", "My cards", "AnkiDroid"};
     static final String[] GRADES = {"Again", "Hard", "Good", "Easy"};
     static final long MINUTE = 60_000L;
+    // Leave room for row metadata in Android's standard 2 MiB CursorWindow.
+    static final int MAX_CARD_BYTES = 2_000_000;
     private static final int DAY = 1440;
     private static final Pattern SOUND = Pattern.compile("\\[sound:([^\\]\\r\\n]+)]", Pattern.CASE_INSENSITIVE);
-    private static final Pattern SEPARATOR = Pattern.compile(
-            "(?i)<hr\\b[^>]*\\bid\\s*=\\s*['\"]?answer\\b[^>]*>");
 
     record Face(String text, List<String> sounds) {}
 
@@ -33,14 +34,12 @@ record Card(long id, int ordinal, String front, String back, int interval, Strin
         return tags.replaceAll("");
     }
 
-    static String answerOnly(String question, String answer) {
-        Matcher separator = SEPARATOR.matcher(answer);
-        if (separator.find()) return answer.substring(separator.end());
-        if (!question.isEmpty() && answer.startsWith(question) && answer.length() > question.length()
-                && (answer.charAt(question.length()) == '<' || Character.isWhitespace(answer.charAt(question.length())))) {
-            return answer.substring(question.length());
+    static void checkSize(String front, String back, int line) {
+        if ((long) front.getBytes(StandardCharsets.UTF_8).length
+                + back.getBytes(StandardCharsets.UTF_8).length > MAX_CARD_BYTES) {
+            throw new IllegalArgumentException((line > 0 ? "Line " + line : "Card")
+                    + " exceeds 2 MB of UTF-8 text. Shorten the front or back.");
         }
-        return answer;
     }
 
     int nextMinutes(int ease) {
@@ -74,7 +73,10 @@ record Card(long id, int ordinal, String front, String back, int interval, Strin
             if (cut < 0 || line.substring(0, cut).trim().isEmpty() || line.substring(cut + 1).trim().isEmpty()) {
                 throw new IllegalArgumentException("Line " + (i + 1) + " needs a front and back separated by a tab or |.");
             }
-            cards.add(new String[]{line.substring(0, cut).trim(), line.substring(cut + 1).trim()});
+            String front = line.substring(0, cut).trim();
+            String back = line.substring(cut + 1).trim();
+            checkSize(front, back, i + 1);
+            cards.add(new String[]{front, back});
         }
         if (cards.isEmpty()) throw new IllegalArgumentException("Enter at least one card.");
         return cards;

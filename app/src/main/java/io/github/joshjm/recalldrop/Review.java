@@ -166,7 +166,8 @@ final class Review {
             ui.add(content, ui.text("Loading card…", 16, R.color.secondary_text), 12);
             boolean night = (ui.context.getResources().getConfiguration().uiMode
                     & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
-            Decks.run(ui.context, db -> CardHtml.prepare(raw, card.css(), card.ordinal(), night), html -> {
+            Decks.run(ui.context, db -> CardHtml.prepare(raw, card.css(), card.ordinal(), night,
+                    answer ? card.front() : null), html -> {
                 if (request != generation || !dialog.isShowing()) return;
                 loadMedia(request, html, html.sounds(), answer);
             }, message -> {
@@ -228,8 +229,19 @@ final class Review {
             web.setMinimumHeight(ui.dp(112));
             sheet.addView(web, 1, new LinearLayout.LayoutParams(-1, ui.dp(150), 1));
             web.show(html, files, () -> {
+                if (request == generation && dialog.isShowing()) enableFace(sounds, files, answer, problem);
+            }, () -> {
                 if (request == generation && dialog.isShowing()) linkMedia("Cannot display an image. Check the file and folder.");
             });
+            return;
+        }
+        enableFace(sounds, files, answer, problem);
+    }
+
+    private void enableFace(List<String> sounds, Map<String, Uri> files, boolean answer, String problem) {
+        if (settings.interrupted()) {
+            dismiss();
+            return;
         }
         List<String> available = new ArrayList<>(sounds);
         available.retainAll(files.keySet());
@@ -303,7 +315,7 @@ final class Review {
     }
 
     private void submit(int ease) {
-        if (graded || !dialog.isShowing()) return;
+        if (graded || !dialog.isShowing() || settings.interrupted()) return;
         graded = true;
         long elapsed = SystemClock.elapsedRealtime() - started;
         Decks.run(ui.context, db -> db.grade(card, ease, elapsed), saved -> {

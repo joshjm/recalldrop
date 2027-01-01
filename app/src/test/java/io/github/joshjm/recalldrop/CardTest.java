@@ -25,7 +25,7 @@ public class CardTest {
         String answer = question + "<hr id=answer><style>.word {color:blue}</style>"
                 + "<div class=word><ruby>花<rt>はな</rt></ruby></div>"
                 + "<img src='flower%20A+B.png'>[sound:a&amp;b.mp3]";
-        CardHtml page = CardHtml.prepare(Card.answerOnly(question, answer), ".card2 {text-align:center}", 1, true);
+        CardHtml page = CardHtml.prepare(answer, ".card2 {text-align:center}", 1, true, question);
         Document doc = Jsoup.parse(page.html());
         assertEquals("はな", doc.select("body.card.card2.nightMode #qa .word ruby rt").text());
         assertTrue(doc.select("style").first().data().contains(".card2 {text-align:center}"));
@@ -64,12 +64,44 @@ public class CardTest {
     @Test public void playsOnlyTheVisibleSideInOrder() {
         String front = "Listen [sound:one.mp3]";
         String back = front + "<hr id=\"answer\">Hola [sound:two words.mp3][sound:three.ogg]";
-        Card.Face result = Card.face(Card.answerOnly(front, back));
-        assertEquals("Hola", result.text());
+        CardHtml result = CardHtml.prepare(back, "", 0, false, front);
+        assertEquals("Hola", Jsoup.parse(result.html()).body().text());
         assertEquals(Arrays.asList("two words.mp3", "three.ogg"), result.sounds());
-        assertEquals("<br>Again", Card.answerOnly(front, front + "<br>Again"));
-        assertEquals("apple", Card.answerOnly("a", "apple"));
-        assertEquals("Hello", Card.answerOnly("Hi", "Hello"));
+        CardHtml fallback = CardHtml.prepare(front + "<br>Again", "", 0, false, front);
+        assertEquals("Again", Jsoup.parse(fallback.html()).body().text());
+        assertTrue(fallback.sounds().isEmpty());
+        assertEquals("apple", Jsoup.parse(CardHtml.prepare("apple", "", 0, false, "a").html()).body().text());
+    }
+
+    @Test public void keepsNestedAnswerStylesAndRemovesAllPrecedingMedia() {
+        String html = "<style>.word {color:blue}</style><img src='front.png'><main class=lesson>"
+                + "Front [sound:one.mp3]<section style='font-size:30px'><b>Question</b>"
+                + "<HR id='AnSwEr'> <span class=word>Back</span> [sound:two.mp3]</section>"
+                + "<p>Example</p></main>";
+        CardHtml result = CardHtml.prepare(html, "", 0, false, "Front");
+        Document doc = Jsoup.parse(result.html());
+        assertEquals("Back Example", doc.body().text());
+        assertEquals("Back", doc.select("main.lesson section[style] .word").text());
+        assertTrue(doc.select("style").first().data().contains(".word {color:blue}"));
+        assertTrue(result.images().isEmpty());
+        assertEquals(List.of("two.mp3"), result.sounds());
+    }
+
+    @Test public void ignoresLookalikeSeparatorsAndNeverSplitsTheFront() {
+        String body = "Keep<hr data-id=answer>all<hr id=answer-extra>three";
+        assertEquals("Keep all three",
+                Jsoup.parse(CardHtml.prepare(body, "", 0, false, "Other").html()).body().text());
+        assertEquals("Question Hint",
+                Jsoup.parse(CardHtml.prepare("Question<hr id=answer>Hint", "", 0, false).html()).body().text());
+    }
+
+    @Test public void rejectsOversizedUtf8RowsAtTheirOriginalLineBeforeReturningTheBatch() {
+        String text = "駅".repeat(666_666);
+        assertEquals(1, Card.parse("OK|" + text).size());
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+                () -> Card.parse("Regular | 正常\n\nLong | " + text));
+        assertTrue(e.getMessage().contains("Line 3"));
+        assertThrows(IllegalArgumentException.class, () -> Card.checkSize("駅".repeat(750_000), "x", 0));
     }
 
     @Test public void acceptsMixedTextAndRejectsEntireMalformedImport() {

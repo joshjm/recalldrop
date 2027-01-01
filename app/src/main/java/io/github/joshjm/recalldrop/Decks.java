@@ -16,6 +16,8 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 
 final class Decks extends SQLiteOpenHelper {
+    private static final String FITS = "length(CAST(front AS BLOB)) + length(CAST(back AS BLOB)) <= "
+            + Card.MAX_CARD_BYTES;
     private static final ExecutorService IO = Executors.newSingleThreadExecutor();
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static Decks instance;
@@ -65,6 +67,7 @@ final class Decks extends SQLiteOpenHelper {
     }
 
     int add(List<String[]> cards) {
+        for (String[] pair : cards) Card.checkSize(pair[0], pair[1], 0);
         SQLiteDatabase db = getWritableDatabase();
         db.beginTransaction();
         try {
@@ -77,6 +80,7 @@ final class Decks extends SQLiteOpenHelper {
     }
 
     int edit(long id, String front, String back) {
+        Card.checkSize(front, back, 0);
         ContentValues values = new ContentValues();
         values.put("front", front);
         values.put("back", back);
@@ -91,13 +95,24 @@ final class Decks extends SQLiteOpenHelper {
         return new Card(c.getLong(0), -1, c.getString(1), c.getString(2), c.getInt(3));
     }
 
-    List<Card> personal() {
-        List<Card> cards = new ArrayList<>();
+    record Entry(long id, String preview, boolean oversized) {}
+
+    List<Entry> personal() {
+        List<Entry> cards = new ArrayList<>();
         try (Cursor c = getReadableDatabase().rawQuery(
-                "SELECT id,front,back,minutes FROM cards WHERE source=1 ORDER BY id DESC", null)) {
-            while (c.moveToNext()) cards.add(read(c));
+                "SELECT id,substr(front,1,120)," + FITS + " FROM cards WHERE source=1 ORDER BY id DESC", null)) {
+            while (c.moveToNext()) cards.add(new Entry(c.getLong(0), c.getString(1), c.getInt(2) == 0));
         }
         return cards;
+    }
+
+    Card personalCard(long id) {
+        try (Cursor c = getReadableDatabase().rawQuery(
+                "SELECT id,front,back,minutes FROM cards WHERE source=1 AND id=? AND " + FITS,
+                new String[]{Long.toString(id)})) {
+            if (!c.moveToFirst()) throw new IllegalStateException("Card unavailable. Reopen My cards.");
+            return read(c);
+        }
     }
 
     record Status(String title, String detail, boolean ready, boolean empty) {}
@@ -105,10 +120,12 @@ final class Decks extends SQLiteOpenHelper {
     Status status(int source) {
         if (source == Card.ANKI) return anki.status();
         try (Cursor c = getReadableDatabase().rawQuery(
-                "SELECT COUNT(*),SUM(due<=?),MIN(due) FROM cards WHERE source=?",
+                "SELECT COUNT(*),SUM(due<=?),MIN(due),COUNT(due) FROM "
+                        + "(SELECT CASE WHEN " + FITS + " THEN due END AS due FROM cards WHERE source=?)",
                 new String[]{Long.toString(System.currentTimeMillis()), Integer.toString(source)})) {
             c.moveToFirst();
             if (c.getInt(0) == 0) return new Status("No cards yet", "Add or import your first card.", false, true);
+            if (c.getInt(3) == 0) return new Status("Cards too large", "Check oversized entries in My cards.", false, false);
             int due = c.getInt(1);
             if (due > 0) return new Status(due + (due == 1 ? " card due" : " cards due"), Card.SOURCES[source], true, false);
             long minutes = Math.max(1, (c.getLong(2) - System.currentTimeMillis() + 59999) / Card.MINUTE);
@@ -120,7 +137,8 @@ final class Decks extends SQLiteOpenHelper {
     Card next(int source) {
         if (source == Card.ANKI) return anki.next();
         try (Cursor c = getReadableDatabase().rawQuery(
-                "SELECT id,front,back,minutes FROM cards WHERE source=? AND due<=? ORDER BY due,id LIMIT 1",
+                "SELECT id,front,back,minutes FROM cards WHERE source=? AND due<=? AND " + FITS
+                        + " ORDER BY due,id LIMIT 1",
                 new String[]{Integer.toString(source), Long.toString(System.currentTimeMillis())})) {
             return c.moveToFirst() ? read(c) : null;
         }

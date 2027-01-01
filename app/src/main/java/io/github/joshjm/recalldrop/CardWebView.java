@@ -34,12 +34,23 @@ final class CardWebView extends WebView {
         web.setTextZoom(Math.round(getResources().getConfiguration().fontScale * 100));
     }
 
-    void show(CardHtml card, Map<String, Uri> files, Runnable imageError) {
+    void show(CardHtml card, Map<String, Uri> files, Runnable ready, Runnable imageError) {
         ContentResolver resolver = getContext().getContentResolver();
         String page = "data:text/html;charset=utf-8;base64,"
                 + Base64.getEncoder().encodeToString(card.html().getBytes(StandardCharsets.UTF_8));
         setWebViewClient(new WebViewClient() {
+            private boolean presented;
+
+            @Override public void onPageCommitVisible(WebView view, String url) {
+                // The first frame can be ready well before a large image finishes loading.
+                afterDraw(view);
+            }
+
             @Override public void onPageFinished(WebView view, String url) {
+                afterDraw(view);
+            }
+
+            private void afterDraw(WebView view) {
                 if (view.getParent() == null) return;
                 view.postVisualStateCallback(0, new VisualStateCallback() {
                     @Override public void onComplete(long id) {
@@ -47,6 +58,10 @@ final class CardWebView extends WebView {
                         int height = Math.round(view.getContentHeight() * getResources().getDisplayMetrics().density);
                         view.getLayoutParams().height = Math.max(view.getMinimumHeight(), height);
                         view.requestLayout();
+                        if (!presented && height > 0) {
+                            presented = true;
+                            view.postOnAnimation(ready);
+                        }
                     }
                 });
             }

@@ -2,6 +2,7 @@ package io.github.joshjm.recalldrop;
 
 import android.accessibilityservice.AccessibilityService;
 import android.content.BroadcastReceiver;
+import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
@@ -25,6 +26,7 @@ public final class DropService extends AccessibilityService {
     private enum Pane { NONE, SYSTEM, CALL }
 
     private static final String SYSTEM_UI = "com.android.systemui";
+    private static final String VOLUME_DIALOG = "com.android.systemui.volume.VolumeDialogImpl$CustomDialog";
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final SharedPreferences.OnSharedPreferenceChangeListener changes = (prefs, key) -> reset();
     private final BroadcastReceiver interruptions = new BroadcastReceiver() {
@@ -79,11 +81,29 @@ public final class DropService extends AccessibilityService {
         return eligibleApp() && !settings.interrupted();
     }
 
+    private boolean isInputMethod(String app) {
+        if (app == null) return false;
+        String id = android.provider.Settings.Secure.getString(getContentResolver(),
+                android.provider.Settings.Secure.DEFAULT_INPUT_METHOD);
+        ComponentName ime = id == null ? null : ComponentName.unflattenFromString(id);
+        return ime != null && app.equals(ime.getPackageName());
+    }
+
     @Override public void onAccessibilityEvent(AccessibilityEvent event) {
         if (!connected || !settings.running()) return;
         String app = event.getPackageName() == null ? null : event.getPackageName().toString();
         if (event.getEventType() == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
-            if (review != null && getPackageName().equals(app)) return;
+            String type = String.valueOf(event.getClassName());
+            if (review != null && getPackageName().equals(app) && "android.app.Dialog".equals(type)) return;
+            if (SYSTEM_UI.equals(app) && !event.isFullScreen() && VOLUME_DIALOG.equals(type) && allowed()) return;
+            // Both the IME window and its closing View event belong to the host app's session.
+            if (isInputMethod(app)) {
+                if ("android.inputmethodservice.SoftInputWindow".equals(type)
+                        || (!event.isFullScreen() && "android.view.View".equals(type))) return;
+                foreground = null;
+                reset();
+                return;
+            }
             // A call banner or a departing lock-screen pane is not an app switch.
             boolean systemPane = SYSTEM_UI.equals(app) && !event.isFullScreen();
             if (!systemPane || (event.getContentChangeTypes()

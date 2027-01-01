@@ -84,6 +84,15 @@ per line, separating front and back with a tab or `|`. For example:
 電車 [sound:densha.mp3] | でんしゃ · train
 ```
 
+Files can contain up to one million characters. Each card's front and back
+combined must fit in 2 MB of UTF-8 text. If a line is too large, the entire
+import is rejected and the message identifies the line. Older oversized
+cards remain in **My cards** marked **Too large**. They are skipped during
+reviews and can only be deleted after confirmation. Keep your original file.
+
+Rotating the screen preserves an open add, edit or paste draft in memory.
+Closing the editor without saving discards the draft.
+
 Imports append to **My cards**. Saving cards switches to that source. Use
 **Review source** to switch back. Local reviews start at one minute for
 **Again**, ten minutes for **Hard**, one day for **Good**, or four days for

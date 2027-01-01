@@ -73,7 +73,7 @@ final class Anki {
             try (Cursor card = query("notes/" + id + "/cards/" + ord, "question", "answer")) {
                 if (!card.moveToFirst()) throw new IllegalStateException("Card not found. Reopen AnkiDroid.");
                 String front = card.getString(0);
-                return new Card(id, ord, front, Card.answerOnly(front, card.getString(1)), 0, styling(id),
+                return new Card(id, ord, front, card.getString(1), 0, styling(id),
                         reviewTimes(queue.getString(3)));
             }
         }

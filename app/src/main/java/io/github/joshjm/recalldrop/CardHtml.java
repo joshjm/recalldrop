@@ -3,6 +3,7 @@ package io.github.joshjm.recalldrop;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
+import org.jsoup.nodes.Node;
 import org.jsoup.nodes.TextNode;
 import org.jsoup.safety.Cleaner;
 import org.jsoup.safety.Safelist;
@@ -29,11 +30,17 @@ record CardHtml(String html, List<String> sounds, Map<String, String> images) {
             .addAttributes("img", "src", "width", "height", "alt"));
 
     static CardHtml prepare(String raw, String css, int ordinal, boolean night) {
+        return prepare(raw, css, ordinal, night, null);
+    }
+
+    static CardHtml prepare(String raw, String css, int ordinal, boolean night, String question) {
         Document source = Jsoup.parse(raw);
         StringBuilder styles = new StringBuilder(css);
         for (Element style : source.select("style")) styles.append('\n').append(style.data());
-        source.select("script,style,iframe,object,embed,template,svg,math,noscript").remove();
-        Document clean = CLEANER.clean(source);
+        Document clean = clean(source);
+        if (question != null && !removeQuestion(clean.body()) && repeatsFront(raw, question)) {
+            clean = clean(Jsoup.parse(raw.substring(question.length())));
+        }
         clean.outputSettings().prettyPrint(false);
         List<String> sounds = new ArrayList<>();
         clean.body().forEachNode(node -> {
@@ -70,6 +77,29 @@ record CardHtml(String html, List<String> sounds, Map<String, String> images) {
                 + "<body class=\"card card" + (ordinal + 1) + theme + "\"><div id=\"qa\">" + body
                 + "</div></body></html>";
         return new CardHtml(html, sounds, images);
+    }
+
+    private static Document clean(Document source) {
+        source.select("script,style,iframe,object,embed,template,svg,math,noscript").remove();
+        return CLEANER.clean(source);
+    }
+
+    private static boolean repeatsFront(String raw, String question) {
+        return !question.isEmpty() && raw.startsWith(question) && raw.length() > question.length()
+                && (raw.charAt(question.length()) == '<' || Character.isWhitespace(raw.charAt(question.length())));
+    }
+
+    private static boolean removeQuestion(Element body) {
+        for (Element separator : body.getElementsByTag("hr")) {
+            if (!separator.id().equalsIgnoreCase("answer")) continue;
+            // Remove preceding siblings at each level, not the wrappers styling the answer.
+            for (Node node = separator; node != body; node = node.parent()) {
+                while (node.previousSibling() != null) node.previousSibling().remove();
+            }
+            separator.remove();
+            return true;
+        }
+        return false;
     }
 
     private static String filename(String src) {

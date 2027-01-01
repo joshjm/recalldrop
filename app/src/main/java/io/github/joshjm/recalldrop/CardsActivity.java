@@ -12,6 +12,9 @@ import android.widget.ScrollView;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.appcompat.app.AlertDialog;
+import androidx.lifecycle.MutableLiveData;
+import androidx.lifecycle.ViewModel;
+import androidx.lifecycle.ViewModelProvider;
 
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 
@@ -22,9 +25,21 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.function.Function;
 
 public final class CardsActivity extends Page {
+    /** Kept in memory across configuration changes; never in saved state, where a large paste could overflow Binder. */
+    public static final class Drafts extends ViewModel {
+        private final MutableLiveData<Draft> reopen = new MutableLiveData<>();
+    }
+
+    private record Draft(boolean pasting, Card card, Bundle views) {}
+
     private ListView list;
+    private MutableLiveData<Draft> reopen;
+    private AlertDialog editor;
+    private boolean pasting;
+    private Card editing;
     private final ActivityResultLauncher<String[]> pickText = registerForActivityResult(
             new ActivityResultContracts.OpenDocument(), uri -> {
                 if (uri != null) Decks.run(this, db -> Card.parse(read(uri)), cards -> {
@@ -50,19 +65,75 @@ public final class CardsActivity extends Page {
         ui.add(body, ui.text("Your own cards will appear here.", 17, R.color.ink), 16);
         list.setEmptyView(body.getChildAt(body.getChildCount() - 1));
         load();
+        reopen = new ViewModelProvider(this).get(Drafts.class).reopen;
+        reopen.observe(this, draft -> {
+            if (draft == null) return;
+            reopen.setValue(null);
+            if (editorOpen()) return;
+            if (draft.pasting()) importText();
+            else edit(draft.card());
+            editor.onRestoreInstanceState(draft.views());
+        });
+    }
+
+    @Override protected void onDestroy() {
+        if (editorOpen()) {
+            if (isChangingConfigurations()) reopen.setValue(draft());
+            editor.dismiss();
+        }
+        super.onDestroy();
+    }
+
+    private boolean editorOpen() { return editor != null && editor.isShowing(); }
+
+    private Draft draft() { return new Draft(pasting, editing, editor.onSaveInstanceState()); }
+
+    private void trackEditor(AlertDialog dialog, Card card, boolean paste) {
+        editor = dialog;
+        editing = card;
+        pasting = paste;
+        dialog.setOnDismissListener(d -> {
+            if (editor == dialog) {
+                editor = null;
+                editing = null;
+            }
+        });
     }
 
     private void load() {
         Decks.run(this, Decks::personal, cards -> {
             List<String> labels = new ArrayList<>();
-            for (Card card : cards) labels.add(card.front());
+            for (Decks.Entry card : cards) {
+                labels.add(card.oversized() ? "Too large · #" + card.id() + " · " + card.preview() : card.preview());
+            }
             list.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_list_item_1, labels));
-            list.setOnItemClickListener((parent, v, position, id) -> edit(cards.get(position)));
+            list.setOnItemClickListener((parent, v, position, id) -> {
+                Decks.Entry entry = cards.get(position);
+                if (entry.oversized()) {
+                    confirmDelete(entry.id(), "Card #" + entry.id() + " is too large to review or edit. "
+                            + "The original is still stored. Delete it only if you no longer need it.");
+                } else {
+                    Decks.run(this, db -> db.personalCard(entry.id()), card -> {
+                        if (!isDestroyed() && !isFinishing()) edit(card);
+                    }, this::message);
+                }
+            });
         }, this::message);
     }
 
-    private EditText field(String hint, String text) {
+    private void confirmDelete(long id, String detail) {
+        new MaterialAlertDialogBuilder(this).setTitle("Delete this card?")
+                .setMessage(detail)
+                .setPositiveButton("Delete", (dialog, which) ->
+                        Decks.run(this, db -> db.delete(id), count -> {
+                            if (count == 0) message("Card not found.");
+                            load();
+                        }, this::message)).setNegativeButton("Cancel", null).show();
+    }
+
+    private EditText field(int id, String hint, String text) {
         EditText field = new EditText(this);
+        field.setId(id);
         field.setHint(hint);
         field.setText(text);
         field.setMinHeight(ui.dp(56));
@@ -71,9 +142,10 @@ public final class CardsActivity extends Page {
     }
 
     private void edit(Card card) {
+        if (editorOpen()) return;
         LinearLayout fields = ui.column(20);
-        EditText front = field("Front", card == null ? "" : card.front());
-        EditText back = field("Back", card == null ? "" : card.back());
+        EditText front = field(android.R.id.text1, "Front", card == null ? "" : card.front());
+        EditText back = field(android.R.id.text2, "Back", card == null ? "" : card.back());
         fields.addView(front);
         ui.add(fields, back, 12);
         ui.add(fields, ui.text("For audio, add [sound:filename.mp3] to either side. Link the folder on the home screen.",
@@ -84,44 +156,59 @@ public final class CardsActivity extends Page {
                 .setTitle(card == null ? "New card" : "Edit card").setView(scroll)
                 .setNegativeButton("Cancel", null).setPositiveButton("Save", null);
         if (card != null) builder.setNeutralButton("Delete", (d, i) ->
-                new MaterialAlertDialogBuilder(this).setTitle("Delete this card?")
-                        .setMessage("This also removes its review schedule.")
-                        .setPositiveButton("Delete", (dialog, which) ->
-                                Decks.run(this, db -> db.delete(card.id()), count -> {
-                                    if (count == 0) message("Card not found.");
-                                    load();
-                                }, this::message)).setNegativeButton("Cancel", null).show());
-        AlertDialog dialog = builder.show();
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+                confirmDelete(card.id(), "This also removes its review schedule."));
+        trackEditor(builder.show(), card, false);
+        editor.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
             String question = front.getText().toString().trim();
             String answer = back.getText().toString().trim();
             if (question.isEmpty()) front.setError("Enter a question or sound.");
             else if (answer.isEmpty()) back.setError("Enter an answer or sound.");
             else {
-                if (card == null) save(Collections.singletonList(new String[]{question, answer}));
-                else Decks.run(this, db -> db.edit(card.id(), question, answer), this::saved, this::message);
-                dialog.dismiss();
+                try {
+                    Card.checkSize(question, answer, 0);
+                } catch (IllegalArgumentException e) {
+                    EditText larger = question.length() > answer.length() ? front : back;
+                    larger.requestFocus();
+                    larger.setError(e.getMessage());
+                    return;
+                }
+                if (card == null) submit(db -> db.add(Collections.singletonList(new String[]{question, answer})));
+                else submit(db -> db.edit(card.id(), question, answer));
             }
         });
     }
 
     private void importText() {
+        if (editorOpen()) return;
         LinearLayout fields = ui.column(20);
         fields.addView(ui.text("One card per line. Separate front and back with a tab or |. Files must be UTF-8 (up to 1 million characters).",
                 15, R.color.secondary_text));
-        EditText input = field("Hello | Hola\nGoodbye | Adiós", "");
+        EditText input = field(android.R.id.text1, "Hello | Hola\nGoodbye | Adiós", "");
         input.setMaxLines(6);
         ui.add(fields, input, 12);
         AlertDialog dialog = new MaterialAlertDialogBuilder(this).setTitle("Import text").setView(fields)
                 .setNeutralButton("Open file", (d, i) -> pickText.launch(new String[]{"text/*", "application/octet-stream"}))
                 .setNegativeButton("Cancel", null).setPositiveButton("Import", null).show();
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+        trackEditor(dialog, null, true);
+        editor.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
             try {
-                save(Card.parse(input.getText().toString()));
-                dialog.dismiss();
+                List<String[]> cards = Card.parse(input.getText().toString());
+                submit(db -> db.add(cards));
             } catch (IllegalArgumentException e) {
                 input.setError(e.getMessage());
             }
+        });
+    }
+
+    private void submit(Function<Decks, Integer> job) {
+        Draft draft = draft();
+        editor.dismiss();
+        Decks.run(this, job, count -> {
+            if (count == 0) reopen.setValue(draft);
+            saved(count);
+        }, error -> {
+            reopen.setValue(draft);
+            message(error);
         });
     }
 
