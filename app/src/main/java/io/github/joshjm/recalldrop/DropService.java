@@ -6,6 +6,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.SharedPreferences;
+import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
@@ -21,18 +22,29 @@ import androidx.core.view.accessibility.AccessibilityEventCompat;
 import java.util.Objects;
 
 public final class DropService extends AccessibilityService {
+    private enum Pane { NONE, SYSTEM, CALL }
+
     private static final String SYSTEM_UI = "com.android.systemui";
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final SharedPreferences.OnSharedPreferenceChangeListener changes = (prefs, key) -> reset();
     private final BroadcastReceiver interruptions = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) {
             if (Intent.ACTION_SCREEN_OFF.equals(intent.getAction())) foreground = null;
+            // Android 16 may never send PANE_DISAPPEARED for the call banner.
+            // Only release that banner, and keep blocking an expanded notification shade.
+            if (pane == Pane.CALL && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+                    && TelephonyManager.ACTION_PHONE_STATE_CHANGED.equals(intent.getAction())
+                    && TelephonyManager.EXTRA_STATE_IDLE.equals(intent.getStringExtra(TelephonyManager.EXTRA_STATE))) {
+                boolean shadeOpen = getSystemActions().stream()
+                        .anyMatch(action -> action.getId() == GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE);
+                pane = shadeOpen ? Pane.SYSTEM : Pane.NONE;
+            }
             reset();
         }
     };
     private Settings settings;
     private String foreground;
-    private boolean systemPaneVisible;
+    private Pane pane = Pane.NONE;
     private Review review;
     private long lastScroll;
     private int scrolls;
@@ -55,7 +67,7 @@ public final class DropService extends AccessibilityService {
     }
 
     private boolean eligibleApp() {
-        return connected && settings.running() && foreground != null && !systemPaneVisible
+        return connected && settings.running() && foreground != null && pane == Pane.NONE
                 && !foreground.equals(getPackageName()) && !foreground.equals(SYSTEM_UI)
                 && !foreground.equals("android") && !foreground.endsWith(".permissioncontroller")
                 && !settings.excluded().contains(foreground)
@@ -73,8 +85,12 @@ public final class DropService extends AccessibilityService {
             if (review != null && getPackageName().equals(app)) return;
             // A call banner or a departing lock-screen pane is not an app switch.
             boolean systemPane = SYSTEM_UI.equals(app) && !event.isFullScreen();
-            systemPaneVisible = systemPane && (event.getContentChangeTypes()
-                    & AccessibilityEventCompat.CONTENT_CHANGE_TYPE_PANE_DISAPPEARED) == 0;
+            if (!systemPane || (event.getContentChangeTypes()
+                    & AccessibilityEventCompat.CONTENT_CHANGE_TYPE_PANE_DISAPPEARED) != 0) {
+                pane = Pane.NONE;
+            } else if (pane == Pane.NONE) {
+                pane = settings.inCall() ? Pane.CALL : Pane.SYSTEM;
+            }
             if (!systemPane && !Objects.equals(app, foreground)) {
                 // Opening a list can emit layout scrolls before the user touches it.
                 lastScroll = SystemClock.elapsedRealtime();

@@ -46,8 +46,10 @@ final class Settings {
     boolean interrupted() {
         if (!context.getSystemService(PowerManager.class).isInteractive()
                 || context.getSystemService(KeyguardManager.class).isKeyguardLocked()) return true;
-        int mode = context.getSystemService(AudioManager.class).getMode();
-        if (mode != AudioManager.MODE_NORMAL) return true;
+        return context.getSystemService(AudioManager.class).getMode() != AudioManager.MODE_NORMAL || inCall();
+    }
+
+    boolean inCall() {
         TelecomManager calls = context.getSystemService(TelecomManager.class);
         return calls != null && context.checkSelfPermission(Manifest.permission.READ_PHONE_STATE)
                 == PackageManager.PERMISSION_GRANTED && calls.isInCall();
