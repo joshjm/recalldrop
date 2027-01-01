@@ -10,6 +10,16 @@ import java.util.List;
 import static org.junit.Assert.*;
 
 public class CardTest {
+    @Test public void resolvesOnlySingleFilenamesRelativeToTheChosenTree() {
+        String folder = "primary:AnkiDroid/collection.media";
+        assertEquals(folder + "/朝顔 + 1.png", MediaFolder.childId(folder, "朝顔 + 1.png"));
+        assertEquals("ABCD-1234:clip.mp3", MediaFolder.childId("ABCD-1234:", "clip.mp3"));
+        for (String bad : List.of("", ".", "..", "../sound.mp3", "dir/name.png",
+                "dir\\name.png", "content:clip", "file\0.png")) {
+            assertThrows(IllegalArgumentException.class, () -> MediaFolder.childId(folder, bad));
+        }
+    }
+
     @Test public void preservesDeckLayoutAndRubyWithoutRepeatingQuestionAudio() {
         String question = "<b>Front</b>[sound:front.mp3]";
         String answer = question + "<hr id=answer><style>.word {color:blue}</style>"

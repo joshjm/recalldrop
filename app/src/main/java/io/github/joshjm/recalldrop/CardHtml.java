@@ -74,9 +74,7 @@ record CardHtml(String html, List<String> sounds, Map<String, String> images) {
     private static String filename(String src) {
         try {
             String name = URLDecoder.decode(src.replace("+", "%2B"), "UTF-8");
-            if (name.isEmpty() || name.equals(".") || name.equals("..") || name.contains("/")
-                    || name.contains("\\") || name.contains(":") || name.indexOf('\0') >= 0) return null;
-            return name;
+            return MediaFolder.isFilename(name) ? name : null;
         } catch (IllegalArgumentException malformedEncoding) {
             return null;
         } catch (UnsupportedEncodingException impossible) {
