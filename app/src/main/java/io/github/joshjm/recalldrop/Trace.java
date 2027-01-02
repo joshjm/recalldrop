@@ -19,7 +19,8 @@ final class Trace {
         ANSWER_READY, REPLAY, OUTSIDE_IGNORED, DRAG_IGNORED, GRADE_TOUCH_IGNORED, GRADE_SUBMITTED, GRADE_ACKNOWLEDGED,
         GRADE_REJECTED, GRADE_FAILED, NEXT_LOADING, NEXT_DUE, PAGE_BASELINE, VOLUME_DIALOG,
         PANE_CHECK, PANE_TRANSIENT, SHADE_OPEN, SHADE_CLOSED, TRIGGER_DEFERRED, SELECTION_MENU,
-        KEYBOARD_HIDDEN, KEYBOARD_UNCONFIRMED, REMINDER_MUTED, REMINDER_COOLDOWN,
+        KEYBOARD_SHOWN, KEYBOARD_HIDDEN, KEYBOARD_UNCONFIRMED, SYSTEM_PANE, HOST_RESUMED,
+        REMINDER_MUTED, REMINDER_COOLDOWN,
         BELOW_MINIMUM, ALREADY_PROMPTED, REMINDER_UNAVAILABLE, UNLOCK_EXPIRED
     }
     enum Reason {
@@ -75,7 +76,8 @@ final class Trace {
     }
 
     void event(Event event) {
-        if (active && ((event != Event.NAVIGATION && event != Event.PAGE_BASELINE) || sample())) record(event.name());
+        if (active && ((event != Event.NAVIGATION && event != Event.PAGE_BASELINE && event != Event.SYSTEM_PANE)
+                || sample())) record(event.name());
     }
 
     void browser(boolean matched, boolean exact, long gap) {

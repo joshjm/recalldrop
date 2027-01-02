@@ -48,4 +48,12 @@ public class KeyboardWindowTest {
         assertFalse(keyboard.visible());
         assertFalse(keyboard.closedByInsets(false));
     }
+
+    @Test public void insetsCanCatchKeyboardOpeningDuringLoadWithoutWaitingForAWindowEvent() {
+        keyboard.shownByInsets();
+        assertTrue(keyboard.visible());
+        assertFalse(keyboard.closedByInsets(true));
+        assertTrue(keyboard.closedByInsets(false));
+        assertFalse(keyboard.visible());
+    }
 }

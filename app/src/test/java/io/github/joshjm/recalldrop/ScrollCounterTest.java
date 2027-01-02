@@ -117,6 +117,49 @@ public class ScrollCounterTest {
         }
     }
 
+    @Test public void repeatedSystemPaneWithNoCloseCanResumeAtFourOfFive() {
+        ScrollCounter counter = new ScrollCounter();
+        PaneRecovery pane = new PaneRecovery();
+        counter.reset(0);
+        for (int t = 1000; t <= 4000; t += 1000) assertFalse(counter.accept(t, 5, -1));
+        for (int t : new int[]{4200, 4600}) {
+            pane.blocked(t);
+            counter.pauseForPane(t);
+            assertFalse(pane.hostMovement(t + 300, t + 300, true));
+        }
+        assertFalse(pane.hostMovement(4900, 6200, true));
+        assertTrue(pane.hostMovement(6200, 6201, true));
+        counter.resumeFromPane(6201);
+        assertTrue(counter.accept(6200, 5, -1));
+        assertEquals(350, counter.delay(6200));
+    }
+
+    @Test public void aPaneCannotReplayPendingTriggersOrOldProgress() {
+        ScrollCounter counter = new ScrollCounter();
+        counter.reset(0);
+        assertTrue(counter.accept(1000, 1, 1));
+        counter.pauseForPane(1100);
+        assertEquals(0, counter.delay(1200));
+        counter.resumeFromPane(2500);
+        assertFalse(counter.accept(2600, 1, 1));
+        assertFalse(counter.accept(3200, 2, 2));
+        counter.pauseForPane(3500);
+        counter.resumeFromPane(185_500);
+        assertFalse(counter.accept(185_501, 2, 3));
+        assertTrue(counter.accept(186_501, 2, 4));
+    }
+
+    @Test public void recoveryNeedsRecentMotionNotAnIsolatedLayoutOrAnExpiredHost() {
+        PaneRecovery pane = new PaneRecovery();
+        assertFalse(pane.hostMovement(2000, 2001, true));
+        pane.blocked(2000);
+        assertFalse(pane.hostMovement(3000, 3001, false));
+        assertFalse(pane.hostMovement(3050, 3051, false));
+        assertTrue(pane.hostMovement(3420, 3422, false));
+        pane.clear();
+        assertFalse(pane.hostMovement(4000, 4010, true));
+    }
+
     @Test public void countsFiveRapidSwipesWhetherTheFeedReportsFramesPagesOrBoth() {
         for (String mode : List.of("frames", "pages", "both", "selected")) {
             ScrollCounter counter = new ScrollCounter();

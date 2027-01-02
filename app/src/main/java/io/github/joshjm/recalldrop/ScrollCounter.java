@@ -29,6 +29,21 @@ final class ScrollCounter {
 
     void suspend() { ramp.suspend(); }
 
+    // Keep only unfinished progress across a brief system overlay. A pending
+    // dispatch, its group size and the frames that earned it must not replay.
+    void pauseForPane(long now) {
+        int partial = deadline == 0 ? count : 0;
+        long last = lastCounted;
+        resetCount(now);
+        count = partial;
+        lastCounted = last;
+    }
+
+    void resumeFromPane(long now) {
+        if (now - lastCounted >= 30_000) count = 0;
+        resumeSession(now);
+    }
+
     void resumeSession(long now) { ramp.resume(now); }
 
     void resume(long now) {

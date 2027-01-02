@@ -105,6 +105,11 @@ if the timer goes off after four of five swipes, it takes five new swipes
 to trigger another card. If scrolling wins, you get the full timer again.
 This doesn't reset your Anti-brainrot progress.
 
+**While typing**, all automatic pop-ups pause when Android reports the
+on-screen keyboard. Closing it starts a full timer and a fresh swipe count.
+Scrolls in the editor don't count while the keyboard is open. RecallDrop
+checks keyboard visibility, not what you type. Manual reviews still work.
+
 ### Study reminders
 
 Open **Automatic reviews → Study reminders**. **When due**, **On unlock**
@@ -227,6 +232,12 @@ foreground app so it can respect exclusions.
 and estimates swipes from bursts of movement in lists. Some feeds, including
 Instagram Reels, may not report either signal. Set **Timer** alongside
 **Scrolling** for a backup.
+
+If Android misses the close event for a temporary system panel, Android 12
+and later can resume reviews when the same allowed app reports fresh
+scrolling and the notification shade is confirmed closed. A brief panel can
+preserve partial swipe progress, but it won't replay a pending card. If
+Android can't confirm the screen is safe, switch apps and return.
 
 **Two cards together?** A label like **1 of 2** means Anti-brainrot is
 showing a group. Turn it off for one card per trigger. Outside a group,

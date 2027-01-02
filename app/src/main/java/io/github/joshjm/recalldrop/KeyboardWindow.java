@@ -10,6 +10,11 @@ final class KeyboardWindow {
 
     boolean visible() { return visible; }
 
+    void shownByInsets() {
+        visible = true;
+        confirmedVisible = true;
+    }
+
     void clear() {
         visible = false;
         confirmedVisible = false;

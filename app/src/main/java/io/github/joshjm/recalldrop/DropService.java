@@ -81,6 +81,7 @@ public final class DropService extends AccessibilityService {
     };
     private String foreground;
     private Pane pane = Pane.NONE;
+    private final PaneRecovery recovery = new PaneRecovery();
     private Review review;
     private final ScrollCounter scrolls = new ScrollCounter();
     private final BravePages brave = new BravePages();
@@ -167,17 +168,22 @@ public final class DropService extends AccessibilityService {
     }
 
     private Reason eligibility() {
+        if (pane == Pane.CALL) return Reason.CALL;
+        if (pane == Pane.SHADE) return Reason.SHADE;
+        if (pane == Pane.SYSTEM) return Reason.SYSTEM;
+        Reason host = hostEligibility();
+        return host == Reason.ELIGIBLE && keyboard.visible() ? Reason.KEYBOARD : host;
+    }
+
+    private Reason hostEligibility() {
         if (!connected) return Reason.SERVICE;
         if (!settings.running()) return Reason.PAUSED;
         if (foreground == null) return Reason.NO_FOREGROUND;
-        if (pane == Pane.CALL) return Reason.CALL;
-        if (pane == Pane.SHADE) return Reason.SHADE;
-        if (pane != Pane.NONE || foreground.equals(SYSTEM_UI) || foreground.equals("com.android.documentsui")
+        if (foreground.equals(SYSTEM_UI) || foreground.equals("com.android.documentsui")
                 || foreground.equals("com.google.android.documentsui") || foreground.equals("android")
                 || foreground.endsWith(".permissioncontroller")) return Reason.SYSTEM;
         if (foreground.equals(getPackageName())) return Reason.OWN_APP;
         if (!rules.allows(foreground)) return Reason.APP_RULE;
-        if (keyboard.visible() && braveEnabled()) return Reason.KEYBOARD;
         return settings.needsPhoneAccess() ? Reason.PHONE_PERMISSION : Reason.ELIGIBLE;
     }
 
@@ -197,7 +203,7 @@ public final class DropService extends AccessibilityService {
     @Override public void onSystemActionsChanged() {
         if (!connected || !settings.running() || Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return;
         Shade state = shade();
-        if (state == Shade.OPEN && pane == Pane.NONE) {
+        if (state == Shade.OPEN && (pane == Pane.NONE || pane == Pane.SYSTEM)) {
             pane = Pane.SHADE;
             trace().event(Event.SHADE_OPEN);
             reset(Reason.SHADE);
@@ -233,6 +239,23 @@ public final class DropService extends AccessibilityService {
         reset(state == Shade.OPEN ? Reason.SHADE : Reason.SYSTEM);
     }
 
+    private void recoverPane(long time, boolean movement) {
+        long now = SystemClock.uptimeMillis();
+        // Called only for the same known foreground, never to infer a missing app.
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || keyboard.visible()
+                || !recovery.hostMovement(time, now, movement) || hostEligibility() != Reason.ELIGIBLE
+                || settings.interrupted() || shade() != Shade.CLOSED || detectKeyboard()) return;
+        pane = Pane.NONE;
+        resumeHost(now);
+        schedule();
+    }
+
+    private void resumeHost(long now) {
+        recovery.clear();
+        scrolls.resumeFromPane(now);
+        trace().event(Event.HOST_RESUMED);
+    }
+
     private boolean isInputMethod(String app) {
         if (app == null) return false;
         String id = android.provider.Settings.Secure.getString(getContentResolver(),
@@ -243,13 +266,9 @@ public final class DropService extends AccessibilityService {
 
     private void verifyKeyboard() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R || !connected || !keyboard.visible()
-                || (!braveEnabled() && !settings.whenDue() && !settings.onUnlock())
-                || (!eligibleApp() && eligibility() != Reason.KEYBOARD)
-                || settings.needsPhoneAccess() || settings.interrupted()) return;
-        boolean shown = getSystemService(WindowManager.class).getCurrentWindowMetrics()
-                .getWindowInsets().isVisible(WindowInsets.Type.ime());
+                || hostEligibility() != Reason.ELIGIBLE || settings.interrupted()) return;
+        boolean shown = imeVisible();
         if (keyboard.closedByInsets(shown)) {
-            trace().event(Event.KEYBOARD_HIDDEN);
             keyboardChanged();
         } else if (shown || ++keyboardChecks < 3) {
             handler.postDelayed(checkKeyboard, 750);
@@ -259,19 +278,29 @@ public final class DropService extends AccessibilityService {
     }
 
     private void keyboardChanged() {
-        if (braveEnabled()) {
-            reset(Reason.KEYBOARD);
-        } else if (settings.whenDue() || settings.onUnlock()) {
-            // Suppress just the new prompts. Do not disturb an existing timer or swipe count.
-            cancelProbe();
-            handler.removeCallbacks(checkKeyboard);
-            if (keyboard.visible()) checkKeyboardInsets();
-            else scheduleProbe(3000);
+        trace().event(keyboard.visible() ? Event.KEYBOARD_SHOWN : Event.KEYBOARD_HIDDEN);
+        unlockUntil = 0;
+        reset(Reason.KEYBOARD);
+    }
+
+    @RequiresApi(Build.VERSION_CODES.R)
+    private boolean imeVisible() {
+        return getSystemService(WindowManager.class).getCurrentWindowMetrics()
+                .getWindowInsets().isVisible(WindowInsets.Type.ime());
+    }
+
+    // A keyboard can open while a deck query is running, before its window
+    // event reaches us. Never interpret a single negative sample as a close.
+    private boolean detectKeyboard() {
+        if (!keyboard.visible() && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && imeVisible()) {
+            keyboard.shownByInsets();
+            keyboardChanged();
         }
+        return keyboard.visible();
     }
 
     private void checkKeyboardInsets() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && !handler.hasCallbacks(checkKeyboard)) {
             keyboardChecks = 0;
             handler.postDelayed(checkKeyboard, 250);
         }
@@ -307,6 +336,7 @@ public final class DropService extends AccessibilityService {
             }
             // A call banner or a departing lock-screen pane is not an app switch.
             if (systemPane && checkingBanner(type, event.getContentChangeTypes())) return;
+            boolean wasBlocked = pane == Pane.SYSTEM;
             if (!systemPane || (event.getContentChangeTypes()
                     & AccessibilityEventCompat.CONTENT_CHANGE_TYPE_PANE_DISAPPEARED) != 0) {
                 // The shade can outlive an individual notification pane.
@@ -321,8 +351,10 @@ public final class DropService extends AccessibilityService {
                 handler.removeCallbacks(afterScroll);
                 handler.removeCallbacks(checkKeyboard);
                 foreground = app;
+                recovery.clear();
                 keyboard.clear();
                 cancelProbe();
+                if (hostEligibility() == Reason.ELIGIBLE && detectKeyboard()) return;
             } else if (!systemPane && review == null && !loading
                     && (event.isFullScreen() || (event.getContentChangeTypes() & PANE_CHANGE) != 0)) {
                 scrolls.navigate(event.getEventTime());
@@ -331,10 +363,14 @@ public final class DropService extends AccessibilityService {
             Reason reason = eligibility();
             Reason interruption = settings.interruption();
             if (changed) trace().foreground(reason == Reason.ELIGIBLE ? interruption : reason);
-            if (reason != Reason.ELIGIBLE || interruption != Reason.ELIGIBLE) {
+            if (reason == Reason.KEYBOARD && interruption == Reason.ELIGIBLE) {
+                // A check interrupted by call audio may need rearming when the host returns.
+                checkKeyboardInsets();
+            } else if (reason != Reason.ELIGIBLE || interruption != Reason.ELIGIBLE) {
                 if (interruption != Reason.ELIGIBLE) restartSession();
                 reset(interruption != Reason.ELIGIBLE ? interruption : reason);
             } else {
+                if (wasBlocked && !changed) resumeHost(SystemClock.uptimeMillis());
                 if (!loading && review == null) scrolls.resumeSession(SystemClock.uptimeMillis());
                 if (changed) {
                     scheduleProbe(3000);
@@ -344,14 +380,15 @@ public final class DropService extends AccessibilityService {
                 else updateBraveEvents();
             }
         } else if (app != null && app.equals(foreground)) {
-            int threshold = settings.interval(false);
-            if (threshold == 0) {
-                trace().ignored(Reason.SCROLL_OFF);
+            if (keyboard.visible()) {
+                if (hostEligibility() == Reason.ELIGIBLE) checkKeyboardInsets();
+                trace().ignored(Reason.KEYBOARD);
                 return;
             }
+            int threshold = settings.interval(false);
             long time = event.getEventTime();
             if (event.getEventType() == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED) {
-                if (loading || review != null || !watchingBrave || !BravePages.PACKAGE.equals(app)) return;
+                if (threshold == 0 || loading || review != null || !watchingBrave || !BravePages.PACKAGE.equals(app)) return;
                 if (brave.accept(time, String.valueOf(event.getClassName()), event.getContentChangeTypes())
                         && allowed()) count(time, threshold, -1, false, Signal.BROWSER);
                 return;
@@ -361,6 +398,13 @@ public final class DropService extends AccessibilityService {
                     event.getToIndex(), event.getItemCount());
             boolean pageSelected = event.getEventType() == AccessibilityEvent.TYPE_VIEW_SELECTED && pager && page >= 0;
             if (event.getEventType() != AccessibilityEvent.TYPE_VIEW_SCROLLED && !pageSelected) return;
+            boolean possibleLayout = page < 0 && (Build.VERSION.SDK_INT < Build.VERSION_CODES.P
+                    || (noMovement(event.getScrollDeltaY()) && noMovement(event.getScrollDeltaX())));
+            if (pane == Pane.SYSTEM) recoverPane(time, !possibleLayout);
+            if (threshold == 0) {
+                trace().ignored(Reason.SCROLL_OFF);
+                return;
+            }
             if (review != null || loading) {
                 if (pager && page >= 0 && allowed()) {
                     scrolls.observePage(time, page);
@@ -380,13 +424,12 @@ public final class DropService extends AccessibilityService {
                 return;
             }
             Signal signal = pageSelected ? Signal.SELECTION : pager ? Signal.PAGE : Signal.LIST;
-            boolean possibleLayout = page < 0 && (Build.VERSION.SDK_INT < Build.VERSION_CODES.P
-                    || (noMovement(event.getScrollDeltaY()) && noMovement(event.getScrollDeltaX())));
             if (possibleLayout) {
                 // A new list can report its first layout just before the window change.
                 // Keep the original event time so navigation can discard it.
+                int request = generation;
                 handler.postAtTime(() -> {
-                    if (review == null && !loading && app.equals(foreground) && allowed()) {
+                    if (request == generation && review == null && !loading && app.equals(foreground) && allowed()) {
                         count(time, threshold, page, true, signal);
                     }
                 }, scrolls.confirmLayoutAt(time));
@@ -437,7 +480,7 @@ public final class DropService extends AccessibilityService {
 
     private void scheduleProbe(long delay) {
         if (!settings.whenDue() && unlockUntil <= SystemClock.elapsedRealtime()) return;
-        if (probePending || loading || review != null || keyboard.visible() || !eligibleApp()) return;
+        if (probePending || loading || review != null || !eligibleApp()) return;
         probePending = true;
         handler.postDelayed(probe, delay);
     }
@@ -456,7 +499,7 @@ public final class DropService extends AccessibilityService {
             scheduleProbe(3000);
             return;
         }
-        if (!allowed() || keyboard.visible() || shade() == Shade.OPEN) {
+        if (!allowed() || shade() == Shade.OPEN) {
             scheduleProbe(60_000);
             return;
         }
@@ -472,7 +515,7 @@ public final class DropService extends AccessibilityService {
         Decks.run(this, db -> db.studyQueue(source), queue -> {
             if (request != probeGeneration) return;
             probePending = false;
-            if (!allowed() || checkingUntil != 0 || keyboard.visible() || shade() == Shade.OPEN
+            if (!allowed() || checkingUntil != 0 || shade() == Shade.OPEN
                     || scrolls.delay(SystemClock.uptimeMillis()) > 0) {
                 scheduleProbe(3000);
                 return;
@@ -517,10 +560,16 @@ public final class DropService extends AccessibilityService {
         generation++;
         loading = false;
         scrolls.suspend();
-        scrolls.reset(SystemClock.uptimeMillis());
+        long now = SystemClock.uptimeMillis();
+        if (pane == Pane.SYSTEM && hostEligibility() == Reason.ELIGIBLE) recovery.blocked(now);
+        else recovery.clear();
+        if (reason == Reason.SYSTEM && pane == Pane.SYSTEM && !keyboard.visible()) {
+            scrolls.pauseForPane(now);
+            trace().event(Event.SYSTEM_PANE);
+        } else scrolls.reset(now);
         if (review != null) review.dismiss(reason);
         schedule();
-        if (keyboard.visible() && (braveEnabled() || settings.whenDue() || settings.onUnlock())) checkKeyboardInsets();
+        if (keyboard.visible()) checkKeyboardInsets();
     }
 
     private void trigger(Trigger trigger, int limit) {
@@ -528,6 +577,7 @@ public final class DropService extends AccessibilityService {
     }
 
     private void trigger(Trigger trigger, int limit, long unlockExpiry) {
+        if (detectKeyboard()) return;
         if (checkingUntil != 0) {
             if (allowed()) {
                 trace().event(Event.TRIGGER_DEFERRED);
@@ -545,7 +595,6 @@ public final class DropService extends AccessibilityService {
         if (timerArmed && trigger != Trigger.TIMER) trace().event(Event.TIMER_CANCELLED);
         timerArmed = false;
         handler.removeCallbacksAndMessages(null);
-        if (keyboard.visible() && (settings.whenDue() || settings.onUnlock())) checkKeyboardInsets();
         scrolls.resetCount(SystemClock.uptimeMillis());
         if (!allowed() || review != null || loading) {
             run.event(Event.BLOCKED);
@@ -568,9 +617,13 @@ public final class DropService extends AccessibilityService {
             }
             loading = false;
             loadFailed = false;
+            if (detectKeyboard()) {
+                run.event(Event.BLOCKED);
+                return;
+            }
             boolean expired = trigger == Trigger.UNLOCK && SystemClock.elapsedRealtime() >= unlockExpiry;
             if (card == null || checkingUntil != 0 || !allowed() || shade() == Shade.OPEN
-                    || (reminder && (expired || !Objects.equals(host, foreground) || keyboard.visible()
+                    || (reminder && (expired || !Objects.equals(host, foreground)
                     || reminders.muted() || reminders.coolingDown()))) {
                 run.event(card == null ? Event.EMPTY : Event.BLOCKED);
                 if (allowed()) scrolls.resumeSession(SystemClock.uptimeMillis());
