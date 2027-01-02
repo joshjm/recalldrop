@@ -1,13 +1,10 @@
 package io.github.joshjm.recalldrop;
 
 import android.Manifest;
-import android.accessibilityservice.AccessibilityServiceInfo;
-import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.os.Bundle;
 import android.text.InputType;
-import android.view.accessibility.AccessibilityManager;
 import android.view.inputmethod.EditorInfo;
 import android.widget.ArrayAdapter;
 import android.widget.EditText;
@@ -132,7 +129,7 @@ public final class MainActivity extends Page {
         body.addView(ui.option("My cards", "Add, edit or import text", this::cards));
         ui.divider(body);
 
-        boolean enabled = accessibilityEnabled();
+        boolean enabled = accessibilityEnabled(DropService.class);
         displayedRunning = settings.running();
         boolean running = displayedRunning && enabled && !settings.needsPhoneAccess();
         AppRules rules = settings.appRules();
@@ -175,12 +172,7 @@ public final class MainActivity extends Page {
     }
 
     private void audioSwitch(int label, String preference, boolean checked) {
-        MaterialSwitch toggle = new MaterialSwitch(this);
-        toggle.setText(label);
-        toggle.setTextSize(17);
-        toggle.setTextColor(getColor(R.color.ink));
-        toggle.setMinHeight(ui.dp(56));
-        toggle.setChecked(checked);
+        MaterialSwitch toggle = ui.toggle(label, checked);
         toggle.setOnCheckedChangeListener((button, enabled) ->
                 settings.prefs.edit().putBoolean(preference, enabled).apply());
         body.addView(toggle);
@@ -216,7 +208,7 @@ public final class MainActivity extends Page {
                 message("Reviews are paused during calls and while locked.");
             } else {
                 run.event(Event.DUE);
-                review = new Review(this, card, false, 1, run, () -> !settings.interrupted(), () -> {
+                review = new Review(this, card, null, 1, run, () -> !settings.interrupted(), () -> {
                     review = null;
                     render();
                 }, this::message);
@@ -373,14 +365,6 @@ public final class MainActivity extends Page {
         });
     }
 
-    private boolean accessibilityEnabled() {
-        AccessibilityManager manager = getSystemService(AccessibilityManager.class);
-        for (AccessibilityServiceInfo info : manager.getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK)) {
-            if (getPackageName().equals(info.getResolveInfo().serviceInfo.packageName)) return true;
-        }
-        return false;
-    }
-
     private void setup() {
         if (!settings.hasTriggers()) {
             message("Choose a timer, scroll count or study reminder first.");
@@ -392,7 +376,7 @@ public final class MainActivity extends Page {
                             + "It does not read your contacts or call history. Without it, you can still review here.")
                     .setPositiveButton("Continue", (d, i) -> phone.launch(Manifest.permission.READ_PHONE_STATE))
                     .setNegativeButton("Cancel", null).show();
-        } else if (!accessibilityEnabled()) {
+        } else if (!accessibilityEnabled(DropService.class)) {
             new MaterialAlertDialogBuilder(this).setTitle("Allow cards over other apps")
                     .setMessage(getString(R.string.service_description)
                             + "\n\nIn Accessibility, select RecallDrop and enable it. Return here and tap Start reviews."
@@ -402,14 +386,6 @@ public final class MainActivity extends Page {
         } else {
             settings.setRunning(true);
             render();
-        }
-    }
-
-    private void openAccessibility() {
-        try {
-            startActivity(new Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS));
-        } catch (ActivityNotFoundException e) {
-            message("Open Accessibility in your device settings.");
         }
     }
 }

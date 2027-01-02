@@ -44,6 +44,11 @@ public final class DropService extends AccessibilityService {
             | AccessibilityEventCompat.CONTENT_CHANGE_TYPE_PANE_DISAPPEARED;
     private Settings settings;
     private Reminders reminders;
+    private AppSnooze snoozes;
+    private final AppSnooze.Gesture wakeGesture = new AppSnooze.Gesture();
+    private long snoozedUntil;
+    private final Runnable endSnooze = () -> reset(Reason.APP_SNOOZE);
+    private final Runnable wakeAfterScroll = this::wakeAfterScroll;
     private long unlockUntil;
     private int probeGeneration;
     private boolean probePending;
@@ -83,6 +88,7 @@ public final class DropService extends AccessibilityService {
     private Pane pane = Pane.NONE;
     private final PaneRecovery recovery = new PaneRecovery();
     private Review review;
+    private String activityHost;
     private final ScrollCounter scrolls = new ScrollCounter();
     private final BravePages brave = new BravePages();
     private final KeyboardWindow keyboard = new KeyboardWindow();
@@ -106,6 +112,7 @@ public final class DropService extends AccessibilityService {
         Diagnostics.service(true);
         settings = new Settings(this);
         reminders = new Reminders(this);
+        snoozes = new AppSnooze(this);
         StudyNotification.foregroundCheck(() -> !settings.running() || (allowed() && review == null
                 && !loading && checkingUntil == 0));
         if (reminders.notification()) StudyNotification.configure(this);
@@ -125,12 +132,36 @@ public final class DropService extends AccessibilityService {
         scrolls.startSession(settings.ramp());
     }
 
-    private boolean braveEnabled() {
-        return BravePages.PACKAGE.equals(foreground) && settings.bravePages() && settings.interval(false) > 0;
+    private boolean shortsOnly() {
+        return BravePages.PACKAGE.equals(foreground) && settings.shortsOnly();
+    }
+
+    boolean canCheckShorts() {
+        return shortsOnly() && review == null && snoozedUntil <= 0 && settings.interval(false) > 0
+                && checkingUntil == 0 && allowed() && shade() != Shade.OPEN && !detectKeyboard();
+    }
+
+    void shortChanged(long time) {
+        if (loading) shortInterrupted();
+        if (!consumeSnooze(time, true)) count(time, settings.interval(false), -1, false, Signal.BROWSER);
+    }
+
+    void shortInterrupted() {
+        generation++;
+        loading = false;
+        handler.removeCallbacks(afterScroll);
+        long now = SystemClock.uptimeMillis();
+        settleSnooze(now);
+        scrolls.resetCount(now);
+        scrolls.resumeSession(now);
+        trace().reset(Reason.UNVERIFIED);
     }
 
     private void updateBraveEvents() {
-        boolean eligible = connected && !loading && review == null && braveEnabled() && eligibleApp();
+        boolean strict = shortsOnly();
+        boolean eligible = connected && review == null && snoozedUntil <= 0 && BravePages.PACKAGE.equals(foreground)
+                && (strict || (!loading && settings.bravePages()))
+                && (settings.interval(false) > 0 || snoozedUntil == AppSnooze.UNTIL_SCROLL) && eligibleApp();
         Reason reason = eligible ? settings.interruption() : Reason.INTERRUPTED;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && reason == Reason.AUDIO_MODE) {
             if (cancelModeListener == null) waitForNormalAudio();
@@ -138,7 +169,8 @@ public final class DropService extends AccessibilityService {
             cancelModeListener.run();
             cancelModeListener = null;
         }
-        boolean watch = reason == Reason.ELIGIBLE;
+        ShortsService.watch(strict && reason == Reason.ELIGIBLE ? this : null);
+        boolean watch = !strict && reason == Reason.ELIGIBLE;
         if (watch == watchingBrave) return;
         trace().event(watch ? Event.BROWSER_ON : Event.BROWSER_OFF);
         brave.reset();
@@ -312,6 +344,7 @@ public final class DropService extends AccessibilityService {
         if (event.getEventType() == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
             brave.reset();
             String type = String.valueOf(event.getClassName());
+            if (getPackageName().equals(app) && ReviewActivity.class.getName().equals(type)) return;
             if (review != null && getPackageName().equals(app)) {
                 if ("android.app.Dialog".equals(type)) return;
                 if (!event.isFullScreen() && event.getContentChangeTypes() == 0
@@ -346,6 +379,7 @@ public final class DropService extends AccessibilityService {
             }
             boolean changed = !systemPane && !Objects.equals(app, foreground);
             if (changed) {
+                boolean leavingRestricted = shortsOnly() || snoozedUntil != 0;
                 // Opening a list can emit layout scrolls before the user touches it.
                 scrolls.reset(SystemClock.uptimeMillis());
                 handler.removeCallbacks(afterScroll);
@@ -354,10 +388,15 @@ public final class DropService extends AccessibilityService {
                 recovery.clear();
                 keyboard.clear();
                 cancelProbe();
+                if (activityHost != null || leavingRestricted || shortsOnly() || snoozes.until(app) != 0) {
+                    reset(Reason.OTHER_WINDOW);
+                }
                 if (hostEligibility() == Reason.ELIGIBLE && detectKeyboard()) return;
-            } else if (!systemPane && review == null && !loading
+            } else if (!systemPane && review == null
                     && (event.isFullScreen() || (event.getContentChangeTypes() & PANE_CHANGE) != 0)) {
-                scrolls.navigate(event.getEventTime());
+                if (shortsOnly()) reset(Reason.UNVERIFIED);
+                if (!loading) scrolls.navigate(event.getEventTime());
+                settleSnooze(SystemClock.uptimeMillis());
                 trace().event(Event.NAVIGATION);
             }
             Reason reason = eligibility();
@@ -388,9 +427,9 @@ public final class DropService extends AccessibilityService {
             int threshold = settings.interval(false);
             long time = event.getEventTime();
             if (event.getEventType() == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED) {
-                if (threshold == 0 || loading || review != null || !watchingBrave || !BravePages.PACKAGE.equals(app)) return;
+                if (loading || review != null || !watchingBrave || !BravePages.PACKAGE.equals(app)) return;
                 if (brave.accept(time, String.valueOf(event.getClassName()), event.getContentChangeTypes())
-                        && allowed()) count(time, threshold, -1, false, Signal.BROWSER);
+                        && allowed() && !consumeSnooze(time, true)) count(time, threshold, -1, false, Signal.BROWSER);
                 return;
             }
             boolean pager = ScrollCounter.isPager(String.valueOf(event.getClassName()));
@@ -401,7 +440,8 @@ public final class DropService extends AccessibilityService {
             boolean possibleLayout = page < 0 && (Build.VERSION.SDK_INT < Build.VERSION_CODES.P
                     || (noMovement(event.getScrollDeltaY()) && noMovement(event.getScrollDeltaX())));
             if (pane == Pane.SYSTEM) recoverPane(time, !possibleLayout);
-            if (threshold == 0) {
+            if (shortsOnly()) return;
+            if (threshold == 0 && snoozedUntil == 0) {
                 trace().ignored(Reason.SCROLL_OFF);
                 return;
             }
@@ -423,6 +463,7 @@ public final class DropService extends AccessibilityService {
                 reset(interruption);
                 return;
             }
+            if (consumeSnooze(time, !possibleLayout)) return;
             Signal signal = pageSelected ? Signal.SELECTION : pager ? Signal.PAGE : Signal.LIST;
             if (possibleLayout) {
                 // A new list can report its first layout just before the window change.
@@ -444,6 +485,29 @@ public final class DropService extends AccessibilityService {
         if (scrolls.accept(time, threshold, page, layout, signal, trace(), lag)) dispatchScroll();
     }
 
+    private boolean consumeSnooze(long time, boolean movement) {
+        if (snoozedUntil == 0) return false;
+        if (snoozedUntil == AppSnooze.UNTIL_SCROLL && wakeGesture.accept(time, SystemClock.uptimeMillis(), movement)) {
+            handler.removeCallbacks(wakeAfterScroll);
+            handler.postDelayed(wakeAfterScroll, 350);
+        }
+        return true;
+    }
+
+    private void settleSnooze(long now) {
+        handler.removeCallbacks(wakeAfterScroll);
+        wakeGesture.settle(now);
+    }
+
+    private void wakeAfterScroll() {
+        if (snoozedUntil == AppSnooze.UNTIL_SCROLL && checkingUntil == 0 && allowed()
+                && shade() != Shade.OPEN && !detectKeyboard() && (!shortsOnly() || ShortsService.confirmed())) {
+            snoozes.end(foreground);
+            reset(Reason.APP_SNOOZE);
+            scrolls.resume(SystemClock.uptimeMillis());
+        }
+    }
+
     private static boolean noMovement(int delta) {
         return delta == 0 || delta == -1;
     }
@@ -457,6 +521,10 @@ public final class DropService extends AccessibilityService {
     }
 
     private void schedule() {
+        handler.removeCallbacks(endSnooze);
+        snoozedUntil = snoozes.until(foreground);
+        if (snoozedUntil > 0) handler.postDelayed(endSnooze, snoozedUntil - System.currentTimeMillis());
+        if (snoozedUntil != 0 || shortsOnly()) unlockUntil = 0;
         updateBraveEvents();
         scheduleProbe(3000);
         if (timerArmed) trace().event(Event.TIMER_CANCELLED);
@@ -465,7 +533,7 @@ public final class DropService extends AccessibilityService {
         int seconds = settings.interval(true);
         // PHONE_STATE can report idle before audio returns to normal. Arm the
         // timer now; trigger() still checks calls and lock state before showing.
-        if (seconds > 0 && eligibleApp()) {
+        if (seconds > 0 && eligibleApp() && snoozedUntil == 0 && !shortsOnly()) {
             timerArmed = true;
             trace().timer(seconds);
             handler.postDelayed(timer, seconds * 1000L);
@@ -479,6 +547,7 @@ public final class DropService extends AccessibilityService {
     }
 
     private void scheduleProbe(long delay) {
+        if (snoozedUntil != 0 || shortsOnly()) return;
         if (!settings.whenDue() && unlockUntil <= SystemClock.elapsedRealtime()) return;
         if (probePending || loading || review != null || !eligibleApp()) return;
         probePending = true;
@@ -546,6 +615,9 @@ public final class DropService extends AccessibilityService {
 
     private void reset(Reason reason) {
         trace().reset(reason);
+        ShortsService.watch(null);
+        ReviewActivity.cancelPending();
+        if (review == null) activityHost = null;
         cancelProbe();
         if (!connected || !settings.running() || !settings.onUnlock()) unlockUntil = 0;
         handler.removeCallbacks(checkKeyboard);
@@ -561,6 +633,7 @@ public final class DropService extends AccessibilityService {
         loading = false;
         scrolls.suspend();
         long now = SystemClock.uptimeMillis();
+        settleSnooze(now);
         if (pane == Pane.SYSTEM && hostEligibility() == Reason.ELIGIBLE) recovery.blocked(now);
         else recovery.clear();
         if (reason == Reason.SYSTEM && pane == Pane.SYSTEM && !keyboard.visible()) {
@@ -578,6 +651,11 @@ public final class DropService extends AccessibilityService {
 
     private void trigger(Trigger trigger, int limit, long unlockExpiry) {
         if (detectKeyboard()) return;
+        if (snoozedUntil != 0) return;
+        if (shortsOnly() && (trigger != Trigger.SCROLL || !ShortsService.confirmed())) {
+            reset(Reason.UNVERIFIED);
+            return;
+        }
         if (checkingUntil != 0) {
             if (allowed()) {
                 trace().event(Event.TRIGGER_DEFERRED);
@@ -622,31 +700,36 @@ public final class DropService extends AccessibilityService {
                 return;
             }
             boolean expired = trigger == Trigger.UNLOCK && SystemClock.elapsedRealtime() >= unlockExpiry;
+            boolean useActivity = Review.useActivity(host, settings.pauseMedia(), trigger);
             if (card == null || checkingUntil != 0 || !allowed() || shade() == Shade.OPEN
-                    || (reminder && (expired || !Objects.equals(host, foreground)
-                    || reminders.muted() || reminders.coolingDown()))) {
+                    || (shortsOnly() && !ShortsService.confirmed())
+                    || ((reminder || useActivity) && !Objects.equals(host, foreground))
+                    || (reminder && (expired || reminders.muted() || reminders.coolingDown()))) {
                 run.event(card == null ? Event.EMPTY : Event.BLOCKED);
                 if (allowed()) scrolls.resumeSession(SystemClock.uptimeMillis());
                 schedule();
                 return;
             }
             run.event(Event.DUE);
-            Context theme = new ContextThemeWrapper(this, R.style.Theme_RecallDrop);
-            review = new Review(theme, card, true, limit, run, this::allowed, () -> {
-                review = null;
-                long now = SystemClock.uptimeMillis();
-                scrolls.resetCount(now);
-                if (settings.interrupted()) restartSession();
-                else if (eligibleApp()) scrolls.resume(now);
-                schedule();
-            }, message -> deckError(source, message));
-            try {
-                review.show();
-            } catch (WindowManager.BadTokenException e) {
-                run.event(Event.WINDOW_FAILED);
-                review = null;
-                pauseWithError("Cannot show cards. Reconnect RecallDrop in Accessibility.");
+            if (!useActivity) {
+                showReview(null, card, limit, run, source);
+                return;
             }
+            activityHost = host;
+            loading = true;
+            ReviewActivity.open(this, handler, activity -> {
+                loading = false;
+                if (detectKeyboard()) return null;
+                if (!host.equals(foreground) || !allowed() || checkingUntil != 0 || shade() == Shade.OPEN
+                        || (reminder && (reminders.muted() || reminders.coolingDown()))) {
+                    run.event(Event.BLOCKED);
+                    reset(Reason.INTERRUPTED);
+                    return null;
+                }
+                if (activity == null) activityHost = null;
+                run.event(activity == null ? Event.OVERLAY_FALLBACK : Event.REVIEW_ACTIVITY);
+                return showReview(activity, card, limit, run, source);
+            });
         }, message -> {
             run.event(request == generation ? Event.LOAD_FAILED : Event.STALE_LOAD);
             if (request != generation) return;
@@ -656,6 +739,37 @@ public final class DropService extends AccessibilityService {
             if (allowed()) scrolls.resumeSession(SystemClock.uptimeMillis());
             schedule();
         });
+    }
+
+    private Review showReview(ReviewActivity activity, Card card, int limit, Trace.Run run, int source) {
+        ShortsService.watch(null);
+        Context theme = activity != null ? activity : new ContextThemeWrapper(this, R.style.Theme_RecallDrop);
+        String app = foreground;
+        review = new Review(theme, card, untilScroll -> snoozes.start(app, untilScroll), limit, run, this::allowed, () -> {
+            review = null;
+            if (activity != null) {
+                // Wait for Android to identify the returning app, which may be
+                // Home or another task rather than the original feed.
+                if (Objects.equals(activityHost, foreground)) foreground = null;
+                activityHost = null;
+                activity.close();
+            }
+            long now = SystemClock.uptimeMillis();
+            settleSnooze(now);
+            scrolls.resetCount(now);
+            if (settings.interrupted()) restartSession();
+            else if (eligibleApp()) scrolls.resume(now);
+            schedule();
+        }, message -> deckError(source, message));
+        try {
+            review.show();
+        } catch (WindowManager.BadTokenException e) {
+            run.event(Event.WINDOW_FAILED);
+            review = null;
+            activityHost = null;
+            pauseWithError("Cannot show cards. Reconnect RecallDrop in Accessibility.");
+        }
+        return review;
     }
 
     private void deckError(int source, String message) {

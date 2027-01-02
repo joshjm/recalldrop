@@ -110,6 +110,14 @@ on-screen keyboard. Closing it starts a full timer and a fresh swipe count.
 Scrolls in the editor don't count while the keyboard is open. RecallDrop
 checks keyboard visibility, not what you type. Manual reviews still work.
 
+**Snooze one app.** Tap the clock on an automatic card to dismiss it without
+grading and keep that app quiet for **30 minutes** or **Until I scroll again**.
+The first fresh scroll resumes reviews without counting toward a card.
+Android doesn't report when a video ends, and apps that don't report
+scrolling may stay snoozed. Use **App rules → End app snoozes** to resume
+early. This doesn't start paused reviews, affect other apps when you snooze
+one, or change the separate study notification snooze.
+
 ### Study reminders
 
 Open **Automatic reviews → Study reminders**. **When due**, **On unlock**
@@ -166,15 +174,22 @@ For cards only in certain apps, open **Automatic reviews → App rules**, choose
 **Selected apps only**, then open **Selected apps**. Search for Instagram,
 Reddit and the app you use for Shorts.
 
-**Watching YouTube Shorts in Brave?** Select **Brave**, not YouTube. If
-swipes aren't reported, turn on **Scrolling** and **App rules → Count Brave
-page changes**. This option is off by default. It estimates page changes
-from the types and timing of two Android events while Brave is eligible.
-Other page changes in **any Brave tab** may count. RecallDrop doesn't read
-URLs, typed text or page contents and can't limit reviews to one site.
-If you use the **YouTube** app instead, selecting it includes regular videos
-as well as Shorts. Use **Timer** as a backup in either app, especially
-when the YouTube app doesn't report swipes.
+**Watching YouTube Shorts in Brave?** Allow **Brave**, turn on **Scrolling**
+and choose **App rules → Shorts only in Brave**. Read the disclosure and
+enable **RecallDrop Shorts helper** in Android Accessibility, alongside the
+regular **RecallDrop** service. Both the option and helper start off.
+
+In this mode, only changes between distinct YouTube Shorts count in Brave.
+The first Short sets the starting point. Ordinary scrolling, timers, due
+and unlock reminders stay quiet there, including on long videos. If the
+helper is off or the address is hidden, being edited or unverifiable, no
+card appears. Changes between Shorts can also come from navigation other
+than swiping. This option doesn't filter the separate YouTube app.
+
+Turning the switch off restores your previous Brave behavior, including
+**Count Brave page changes** if selected. That older option estimates
+changes from Android event types and timing, without reading addresses.
+Other page changes in **any Brave tab** may count.
 
 | Setting | Where automatic reviews appear |
 |:---|:---|
@@ -373,13 +388,26 @@ resume. RecallDrop never sends a global play or pause command. Turn this
 setting off to request focus only during card audio, allowing other players
 to lower their volume instead.
 
+In the **Reddit app**, some autoplaying videos can keep playing under an
+overlay. With **Pause background media** on, timer, scrolling and when-due
+reviews temporarily cover the feed so Android can put it in the background.
+Closing the card returns to the existing task without reopening Reddit.
+On-unlock reviews still use an overlay, as do reviews when Android blocks
+the temporary screen. A player that continues in the background and ignores
+audio focus may still be audible. RecallDrop doesn't change device volume.
+
 ## Privacy and limits
 
-- The accessibility service uses foreground app identifiers, scroll events
-  and page selection indexes from recognized pagers. The optional Brave
-  fallback checks Android change flags, view classes and event times.
-  It doesn't retrieve window contents, perform gestures or store an app usage
-  history. The app has no Internet permission. The Android folder picker grants
+- The main accessibility service uses foreground app identifiers, scroll
+  events and page selection indexes. It can't retrieve window contents.
+  App snoozes save only the chosen app and the snooze setting locally.
+- Android grants the optional **RecallDrop Shorts helper** screen access.
+  It listens only for Brave events and checks only the visible, unfocused
+  address bar while eligible. It compares the current Short in memory;
+  URLs and video IDs are never saved, logged or sent. Turn off the switch
+  to stop checks. You can also disable the helper in Android Accessibility.
+- RecallDrop doesn't perform gestures or store an app usage history.
+  The app has no Internet permission. The Android folder picker grants
   read access to the selected folder; **Unlink folder** releases it. Deck
   packages are processed in private storage; only supported audio and image
   files are kept after a successful copy.

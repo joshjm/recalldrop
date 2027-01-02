@@ -8,6 +8,9 @@
     <string name="autoplay">Autoplay each side</string>
     <string name="pause_media">Pause background media</string>
     <string name="brave_pages">Count Brave page changes</string>
+    <string name="shorts_only">Shorts only in Brave</string>
+    <string name="shorts_service">RecallDrop Shorts helper</string>
+    <string name="shorts_description">Android grants screen access. This optional helper checks only Brave’s visible address bar when it isn’t being edited, to recognize YouTube Shorts. It compares the current video locally, never saves or sends addresses, and never taps controls. Requires Shorts only in Brave and automatic reviews.</string>
     <string name="global_rules">Show cards in all apps except Global exclusions and Always quiet.</string>
     <string name="no_selected_apps">No pop-ups yet. Choose at least one app in Selected apps.</string>
     <string name="all_selected_quiet">No pop-ups. All selected apps are also in Always quiet.</string>

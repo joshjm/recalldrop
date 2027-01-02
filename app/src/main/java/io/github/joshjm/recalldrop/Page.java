@@ -1,8 +1,13 @@
 package io.github.joshjm.recalldrop;
 
+import android.accessibilityservice.AccessibilityService;
+import android.accessibilityservice.AccessibilityServiceInfo;
+import android.content.ActivityNotFoundException;
+import android.content.Intent;
 import android.graphics.drawable.Drawable;
 import android.os.Bundle;
 import android.view.Gravity;
+import android.view.accessibility.AccessibilityManager;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -77,6 +82,23 @@ abstract class Page extends AppCompatActivity {
     void message(String text) {
         if (isFinishing() || isDestroyed()) return;
         Snackbar.make(body, text, Snackbar.LENGTH_LONG).setTextMaxLines(4).show();
+    }
+
+    boolean accessibilityEnabled(Class<? extends AccessibilityService> service) {
+        AccessibilityManager manager = getSystemService(AccessibilityManager.class);
+        for (AccessibilityServiceInfo info : manager.getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK)) {
+            var component = info.getResolveInfo().serviceInfo;
+            if (getPackageName().equals(component.packageName) && service.getName().equals(component.name)) return true;
+        }
+        return false;
+    }
+
+    void openAccessibility() {
+        try {
+            startActivity(new Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS));
+        } catch (ActivityNotFoundException e) {
+            message("Open Accessibility in your device settings.");
+        }
     }
 
     void setSource(int source) {

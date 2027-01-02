@@ -17,6 +17,7 @@ final class Settings {
             EXCLUDED = "excluded", MEDIA = "media", AUTOPLAY = "autoplay", PAUSE_MEDIA = "pause_media";
     static final String SELECTED_ONLY = "selected_only", SELECTED = "selected", QUIET = "quiet";
     static final String BRAVE_PAGES = "brave_pages";
+    static final String SHORTS_ONLY = "shorts_only";
     static final String WHEN_DUE = "when_due", ON_UNLOCK = "on_unlock";
     private static final String CUSTOM_SECONDS = "custom_seconds";
     static final String CUSTOM_SCROLLS = "custom_scrolls";
@@ -70,6 +71,7 @@ final class Settings {
     boolean autoplay() { return prefs.getBoolean(AUTOPLAY, true); }
     boolean pauseMedia() { return prefs.getBoolean(PAUSE_MEDIA, true); }
     boolean bravePages() { return prefs.getBoolean(BRAVE_PAGES, false); }
+    boolean shortsOnly() { return prefs.getBoolean(SHORTS_ONLY, false); }
     ScrollRamp.Mode ramp() {
         return ScrollRamp.Mode.valueOf(prefs.getString(RAMP, ScrollRamp.Mode.OFF.name()));
     }

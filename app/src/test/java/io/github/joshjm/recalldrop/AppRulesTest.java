@@ -7,6 +7,23 @@ import java.util.Set;
 import static org.junit.Assert.*;
 
 public class AppRulesTest {
+    @Test public void scrollSnoozeIgnoresOldFlingAndRestoresButAcceptsAFreshBurstWithoutDeltas() {
+        AppSnooze.Gesture gesture = new AppSnooze.Gesture();
+        gesture.settle(1000);
+        for (int time = 1050; time <= 2400; time += 90) assertFalse(gesture.accept(time, time, true));
+        assertFalse(gesture.accept(3200, 3900, true));
+        assertFalse(gesture.accept(4200, 4210, false));
+        gesture.settle(4250);
+        assertFalse(gesture.accept(4300, 4302, false));
+        assertFalse(gesture.accept(4400, 4401, false));
+        assertFalse(gesture.accept(5500, 5505, false));
+        assertFalse(gesture.accept(5590, 5592, false));
+        assertTrue(gesture.accept(5680, 5685, false));
+        for (int time = 5770; time < 8800; time += 90) assertTrue(gesture.accept(time, time, false));
+        gesture.settle(9000);
+        assertTrue(gesture.accept(10_000, 10_001, true));
+    }
+
     @Test public void switchingModesDoesNotMergeTheLists() {
         Set<String> selected = Set.of("feed", "both");
         Set<String> excluded = Set.of("work", "both");

@@ -23,6 +23,7 @@ import android.view.ViewConfiguration;
 import android.view.Window;
 import android.view.WindowManager;
 import android.webkit.WebView;
+import android.widget.FrameLayout;
 import android.widget.ImageButton;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -51,7 +52,7 @@ final class Review {
             R.color.good_background, R.color.easy_background};
     private final Ui ui;
     private final Dialog dialog;
-    private final boolean overlay;
+    private final boolean automatic;
     private final BooleanSupplier allowed;
     private final Trace.Run run;
     private Reason dismissal = Reason.DISMISSED;
@@ -79,11 +80,16 @@ final class Review {
     private final Consumer<String> error;
     private boolean graded;
 
-    Review(Context context, Card card, boolean overlay, int limit, Trace.Run run, BooleanSupplier allowed,
+    static boolean useActivity(String host, boolean pauseMedia, Trace.Trigger trigger) {
+        return pauseMedia && "com.reddit.frontpage".equals(host)
+                && (trigger == Trace.Trigger.SCROLL || trigger == Trace.Trigger.TIMER || trigger == Trace.Trigger.WHEN_DUE);
+    }
+
+    Review(Context context, Card card, Consumer<Boolean> snooze, int limit, Trace.Run run, BooleanSupplier allowed,
            Runnable closed, Consumer<String> error) {
         this.card = card;
         this.error = error;
-        this.overlay = overlay;
+        automatic = snooze != null;
         this.run = run;
         this.allowed = allowed;
         settings = new Settings(context);
@@ -93,11 +99,13 @@ final class Review {
         dialog = new Dialog(context, com.google.android.material.R.style.Theme_Material3_DayNight_Dialog);
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
         Window window = dialog.getWindow();
-        if (overlay) window.setType(WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY);
+        if (automatic && !(context instanceof ReviewActivity)) {
+            window.setType(WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY);
+        }
         window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
         window.setDimAmount(0.40f);
         window.setGravity(Gravity.CENTER);
-        dialog.setCanceledOnTouchOutside(!overlay);
+        dialog.setCanceledOnTouchOutside(!automatic);
 
         width = Math.min(context.getResources().getDisplayMetrics().widthPixels - ui.dp(20), ui.dp(640));
         sheet = ui.column(0);
@@ -115,8 +123,16 @@ final class Review {
         replay.setContentDescription("Replay");
         replay.setTooltipText("Replay");
         header.addView(replay, ui.dp(48), ui.dp(48));
+        if (automatic) {
+            ImageButton clock = new ImageButton(context, null, android.R.attr.borderlessButtonStyle);
+            clock.setImageResource(R.drawable.snooze);
+            clock.setContentDescription("Snooze this app");
+            clock.setTooltipText("Snooze this app");
+            clock.setOnClickListener(v -> snoozeOptions(snooze));
+            header.addView(clock, ui.dp(48), ui.dp(48));
+        }
         header.addView(headerAction("Skip", () -> dismiss(Reason.SKIP)));
-        if (overlay) header.addView(headerAction("Pause", () -> {
+        if (automatic) header.addView(headerAction("Pause", () -> {
             dismissal = Reason.PAUSE;
             settings.setRunning(false);
             dismiss(Reason.PAUSE);
@@ -139,8 +155,10 @@ final class Review {
         });
         actions = ui.column(0);
         ui.add(sheet, actions, 10);
-        dialog.setContentView(sheet);
-        if (overlay || Diagnostics.trace().active()) guardOutsideTaps(window);
+        FrameLayout panel = new FrameLayout(context);
+        panel.addView(sheet, -1, -2);
+        dialog.setContentView(panel);
+        if (automatic || Diagnostics.trace().active()) guardOutsideTaps(window);
         dialog.setOnCancelListener(d -> dismissal = outside ? Reason.OUTSIDE : Reason.BACK);
         dialog.setOnDismissListener(d -> {
             markReviewed(false);
@@ -153,6 +171,33 @@ final class Review {
         });
     }
 
+    private void snoozeOptions(Consumer<Boolean> snooze) {
+        audio.stopClip();
+        FrameLayout panel = (FrameLayout) sheet.getParent();
+        ScrollView options = new ScrollView(ui.context);
+        LinearLayout menu = ui.column(16);
+        ui.round(menu, R.color.reviewer, 18);
+        menu.addView(ui.heading("Snooze this app"));
+        ui.add(menu, ui.text("Other apps keep their settings. Android doesn’t tell RecallDrop when a video ends.",
+                15, R.color.secondary_text), 4);
+        ui.add(menu, ui.button("30 minutes", false, () -> {
+            snooze.accept(false);
+            dismiss(Reason.APP_SNOOZE);
+        }), 16);
+        ui.add(menu, ui.button("Until I scroll again", false, () -> {
+            snooze.accept(true);
+            dismiss(Reason.APP_SNOOZE);
+        }), 8);
+        ui.add(menu, headerAction("Cancel", () -> {
+            panel.removeView(options);
+            sheet.setVisibility(View.VISIBLE);
+        }), 8);
+        options.addView(menu);
+        sheet.setVisibility(View.GONE);
+        panel.addView(options, -1, -2);
+        menu.announceForAccessibility("Snooze this app");
+    }
+
     @SuppressLint("ClickableViewAccessibility") // Filters unhandled touches, not a click target.
     private void guardOutsideTaps(Window window) {
         ViewConfiguration config = ViewConfiguration.get(ui.context);
@@ -162,7 +207,7 @@ final class Review {
             int action = event.getActionMasked();
             float x = event.getX(), y = event.getY();
             boolean beyond = x < -margin || x > view.getWidth() + margin || y < -margin || y > view.getHeight() + margin;
-            if (!overlay) {
+            if (!automatic) {
                 outside = beyond;
                 return false;
             }
@@ -336,7 +381,7 @@ final class Review {
             replay.setVisibility(View.VISIBLE);
             audioStatus.setVisibility(View.GONE);
             ui.add(media, audioStatus, 4);
-            if (settings.autoplay()) audio.play(available, files, false);
+            if (settings.autoplay() && sheet.getVisibility() == View.VISIBLE) audio.play(available, files, false);
         }
         if (problem != null) linkMedia(problem);
         if (answer) {
@@ -345,7 +390,7 @@ final class Review {
         } else {
             MaterialButton reveal = reviewButton("Show answer", R.color.ink, R.color.reveal, () -> render(true));
             actions.addView(reveal);
-            if (overlay || Diagnostics.trace().active()) {
+            if (automatic || Diagnostics.trace().active()) {
                 OneShotPreDrawListener.add(reveal, () -> {
                     questionShownAt = SystemClock.uptimeMillis();
                     run.event(Event.QUESTION_READY);

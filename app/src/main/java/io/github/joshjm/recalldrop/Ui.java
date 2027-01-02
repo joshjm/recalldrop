@@ -13,6 +13,7 @@ import android.widget.RadioButton;
 import android.widget.TextView;
 
 import com.google.android.material.button.MaterialButton;
+import com.google.android.material.materialswitch.MaterialSwitch;
 
 import static android.view.ViewGroup.LayoutParams.MATCH_PARENT;
 import static android.view.ViewGroup.LayoutParams.WRAP_CONTENT;
@@ -83,6 +84,16 @@ final class Ui {
         option.setChecked(checked);
         option.setOnClickListener(v -> action.run());
         return option;
+    }
+
+    MaterialSwitch toggle(int label, boolean checked) {
+        MaterialSwitch toggle = new MaterialSwitch(context);
+        toggle.setText(label);
+        toggle.setTextSize(17);
+        toggle.setTextColor(context.getColor(R.color.ink));
+        toggle.setMinHeight(dp(56));
+        toggle.setChecked(checked);
+        return toggle;
     }
 
     MaterialButton button(String label, boolean primary, Runnable action) {
