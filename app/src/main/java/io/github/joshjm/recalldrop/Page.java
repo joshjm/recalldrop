@@ -80,6 +80,8 @@ abstract class Page extends AppCompatActivity {
     }
 
     void setSource(int source) {
+        if (settings.source() != source) new Reminders(this).newSource();
         settings.prefs.edit().putInt(Settings.SOURCE, source).apply();
+        StudyNotification.refresh(this);
     }
 }

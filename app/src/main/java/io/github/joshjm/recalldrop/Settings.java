@@ -17,6 +17,7 @@ final class Settings {
             EXCLUDED = "excluded", MEDIA = "media", AUTOPLAY = "autoplay", PAUSE_MEDIA = "pause_media";
     static final String SELECTED_ONLY = "selected_only", SELECTED = "selected", QUIET = "quiet";
     static final String BRAVE_PAGES = "brave_pages";
+    static final String WHEN_DUE = "when_due", ON_UNLOCK = "on_unlock";
     private static final String CUSTOM_SECONDS = "custom_seconds";
     static final String CUSTOM_SCROLLS = "custom_scrolls";
     static final String RAMP = "scroll_ramp";
@@ -45,7 +46,23 @@ final class Settings {
         // Keep the original keys as preset indexes. A custom value lives in its own key.
         SharedPreferences.Editor edit = prefs.edit().putInt(timer ? TIMER : SCROLL, index);
         if (index == CUSTOM) edit.putInt(timer ? CUSTOM_SECONDS : CUSTOM_SCROLLS, customValue);
-        if (index == 0 && interval(!timer) == 0) edit.putBoolean(RUNNING, false);
+        if (index == 0 && !hasTriggers(interval(!timer), 0, whenDue(), onUnlock())) edit.putBoolean(RUNNING, false);
+        edit.apply();
+    }
+
+    boolean whenDue() { return prefs.getBoolean(WHEN_DUE, false); }
+    boolean onUnlock() { return prefs.getBoolean(ON_UNLOCK, false); }
+    boolean hasTriggers() { return hasTriggers(interval(true), interval(false), whenDue(), onUnlock()); }
+
+    static boolean hasTriggers(int timer, int scrolls, boolean due, boolean unlock) {
+        return timer > 0 || scrolls > 0 || due || unlock;
+    }
+
+    void setPrompt(String key, boolean enabled) {
+        SharedPreferences.Editor edit = prefs.edit().putBoolean(key, enabled);
+        boolean due = key.equals(WHEN_DUE) ? enabled : whenDue();
+        boolean unlock = key.equals(ON_UNLOCK) ? enabled : onUnlock();
+        if (!hasTriggers(interval(true), interval(false), due, unlock)) edit.putBoolean(RUNNING, false);
         edit.apply();
     }
 

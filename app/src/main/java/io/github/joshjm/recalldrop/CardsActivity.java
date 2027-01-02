@@ -127,6 +127,7 @@ public final class CardsActivity extends Page {
                 .setPositiveButton("Delete", (dialog, which) ->
                         Decks.run(this, db -> db.delete(id), count -> {
                             if (count == 0) message("Card not found.");
+                            StudyNotification.refresh(this);
                             load();
                         }, this::message)).setNegativeButton("Cancel", null).show();
     }

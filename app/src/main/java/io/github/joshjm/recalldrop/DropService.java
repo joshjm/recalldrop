@@ -43,6 +43,11 @@ public final class DropService extends AccessibilityService {
     private static final int PANE_CHANGE = AccessibilityEventCompat.CONTENT_CHANGE_TYPE_PANE_APPEARED
             | AccessibilityEventCompat.CONTENT_CHANGE_TYPE_PANE_DISAPPEARED;
     private Settings settings;
+    private Reminders reminders;
+    private long unlockUntil;
+    private int probeGeneration;
+    private boolean probePending;
+    private final Runnable probe = this::checkReminders;
     private AppRules rules;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final SharedPreferences.OnSharedPreferenceChangeListener changes = (prefs, key) -> {
@@ -58,7 +63,10 @@ public final class DropService extends AccessibilityService {
     };
     private final BroadcastReceiver interruptions = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) {
+            boolean unlocked = Intent.ACTION_USER_PRESENT.equals(intent.getAction());
             if (Intent.ACTION_SCREEN_OFF.equals(intent.getAction())) foreground = null;
+            unlockUntil = unlocked && settings.running() && settings.onUnlock()
+                    ? SystemClock.elapsedRealtime() + Reminders.UNLOCK_WINDOW : 0;
             restartSession();
             // Android 16 may never send PANE_DISAPPEARED for the call banner.
             // Only release that banner, and keep blocking an expanded notification shade.
@@ -96,6 +104,10 @@ public final class DropService extends AccessibilityService {
         connected = true;
         Diagnostics.service(true);
         settings = new Settings(this);
+        reminders = new Reminders(this);
+        StudyNotification.foregroundCheck(() -> !settings.running() || (allowed() && review == null
+                && !loading && checkingUntil == 0));
+        if (reminders.notification()) StudyNotification.configure(this);
         rules = settings.appRules();
         watchingBrave = (getServiceInfo().eventTypes & AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED) != 0;
         settings.prefs.registerOnSharedPreferenceChangeListener(changes);
@@ -230,17 +242,38 @@ public final class DropService extends AccessibilityService {
     }
 
     private void verifyKeyboard() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R || !connected || !braveEnabled()
-                || eligibility() != Reason.KEYBOARD || settings.needsPhoneAccess() || settings.interrupted()) return;
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R || !connected || !keyboard.visible()
+                || (!braveEnabled() && !settings.whenDue() && !settings.onUnlock())
+                || (!eligibleApp() && eligibility() != Reason.KEYBOARD)
+                || settings.needsPhoneAccess() || settings.interrupted()) return;
         boolean shown = getSystemService(WindowManager.class).getCurrentWindowMetrics()
                 .getWindowInsets().isVisible(WindowInsets.Type.ime());
         if (keyboard.closedByInsets(shown)) {
             trace().event(Event.KEYBOARD_HIDDEN);
-            reset(Reason.KEYBOARD);
+            keyboardChanged();
         } else if (shown || ++keyboardChecks < 3) {
             handler.postDelayed(checkKeyboard, 750);
         } else {
             trace().event(Event.KEYBOARD_UNCONFIRMED);
+        }
+    }
+
+    private void keyboardChanged() {
+        if (braveEnabled()) {
+            reset(Reason.KEYBOARD);
+        } else if (settings.whenDue() || settings.onUnlock()) {
+            // Suppress just the new prompts. Do not disturb an existing timer or swipe count.
+            cancelProbe();
+            handler.removeCallbacks(checkKeyboard);
+            if (keyboard.visible()) checkKeyboardInsets();
+            else scheduleProbe(3000);
+        }
+    }
+
+    private void checkKeyboardInsets() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            keyboardChecks = 0;
+            handler.postDelayed(checkKeyboard, 250);
         }
     }
 
@@ -269,7 +302,7 @@ public final class DropService extends AccessibilityService {
                 if (!keyboard.handle(type, event.getContentChangeTypes(), event.isFullScreen())) {
                     foreground = null;
                     reset(Reason.KEYBOARD);
-                } else if (braveEnabled() && keyboard.visible() != wasVisible) reset(Reason.KEYBOARD);
+                } else if (keyboard.visible() != wasVisible) keyboardChanged();
                 return;
             }
             // A call banner or a departing lock-screen pane is not an app switch.
@@ -289,6 +322,7 @@ public final class DropService extends AccessibilityService {
                 handler.removeCallbacks(checkKeyboard);
                 foreground = app;
                 keyboard.clear();
+                cancelProbe();
             } else if (!systemPane && review == null && !loading
                     && (event.isFullScreen() || (event.getContentChangeTypes() & PANE_CHANGE) != 0)) {
                 scrolls.navigate(event.getEventTime());
@@ -302,6 +336,10 @@ public final class DropService extends AccessibilityService {
                 reset(interruption != Reason.ELIGIBLE ? interruption : reason);
             } else {
                 if (!loading && review == null) scrolls.resumeSession(SystemClock.uptimeMillis());
+                if (changed) {
+                    scheduleProbe(3000);
+                    if (reminders.notification()) StudyNotification.refreshIfStale(this);
+                }
                 if (!loading && review == null && !timerArmed) schedule();
                 else updateBraveEvents();
             }
@@ -377,6 +415,7 @@ public final class DropService extends AccessibilityService {
 
     private void schedule() {
         updateBraveEvents();
+        scheduleProbe(3000);
         if (timerArmed) trace().event(Event.TIMER_CANCELLED);
         handler.removeCallbacks(timer);
         timerArmed = false;
@@ -390,8 +429,82 @@ public final class DropService extends AccessibilityService {
         }
     }
 
+    private void cancelProbe() {
+        probeGeneration++;
+        probePending = false;
+        handler.removeCallbacks(probe);
+    }
+
+    private void scheduleProbe(long delay) {
+        if (!settings.whenDue() && unlockUntil <= SystemClock.elapsedRealtime()) return;
+        if (probePending || loading || review != null || keyboard.visible() || !eligibleApp()) return;
+        probePending = true;
+        handler.postDelayed(probe, delay);
+    }
+
+    // A due check isn't a trigger: keep the existing timer and swipe count until
+    // we know a card is available. A competing trigger invalidates this lookup.
+    private void checkReminders() {
+        probePending = false;
+        long now = SystemClock.elapsedRealtime();
+        if (unlockUntil != 0 && now >= unlockUntil) {
+            unlockUntil = 0;
+            trace().event(Event.UNLOCK_EXPIRED);
+        }
+        if ((!settings.whenDue() && unlockUntil == 0) || !eligibleApp() || loading || review != null) return;
+        if (checkingUntil != 0 || scrolls.delay(SystemClock.uptimeMillis()) > 0) {
+            scheduleProbe(3000);
+            return;
+        }
+        if (!allowed() || keyboard.visible() || shade() == Shade.OPEN) {
+            scheduleProbe(60_000);
+            return;
+        }
+        if (reminders.muted()) {
+            trace().event(Event.REMINDER_MUTED);
+            unlockUntil = 0;
+            scheduleProbe(60_000);
+            return;
+        }
+        int request = ++probeGeneration;
+        int source = settings.source();
+        probePending = true;
+        Decks.run(this, db -> db.studyQueue(source), queue -> {
+            if (request != probeGeneration) return;
+            probePending = false;
+            if (!allowed() || checkingUntil != 0 || keyboard.visible() || shade() == Shade.OPEN
+                    || scrolls.delay(SystemClock.uptimeMillis()) > 0) {
+                scheduleProbe(3000);
+                return;
+            }
+            int minimum = reminders.minimum();
+            Reminders.Prompt prompt = new Reminders.Prompt(settings.whenDue() && !reminders.dueShown(),
+                    unlockUntil, reminders.nextPrompt(), minimum);
+            Trigger reason = prompt.trigger(queue.ready(), reminders.muted(), System.currentTimeMillis(),
+                    SystemClock.elapsedRealtime());
+            unlockUntil = 0;
+            if (reason != null) {
+                trigger(reason, 1, prompt.unlockUntil());
+                return;
+            }
+            if (queue.ready() < minimum) {
+                reminders.belowMinimum();
+                trace().event(Event.BELOW_MINIMUM);
+            } else trace().event(reminders.coolingDown() ? Event.REMINDER_COOLDOWN : Event.ALREADY_PROMPTED);
+            scheduleProbe(reminders.nextCheck(queue.nextAt(), System.currentTimeMillis()));
+        }, error -> {
+            if (request != probeGeneration) return;
+            trace().event(Event.REMINDER_UNAVAILABLE);
+            probePending = false;
+            unlockUntil = 0;
+            scheduleProbe(60_000);
+        });
+    }
+
     private void reset(Reason reason) {
         trace().reset(reason);
+        cancelProbe();
+        if (!connected || !settings.running() || !settings.onUnlock()) unlockUntil = 0;
         handler.removeCallbacks(checkKeyboard);
         handler.removeCallbacks(checkPane);
         checkingUntil = 0;
@@ -407,14 +520,14 @@ public final class DropService extends AccessibilityService {
         scrolls.reset(SystemClock.uptimeMillis());
         if (review != null) review.dismiss(reason);
         schedule();
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && reason == Reason.KEYBOARD
-                && keyboard.visible() && braveEnabled()) {
-            keyboardChecks = 0;
-            handler.postDelayed(checkKeyboard, 250);
-        }
+        if (keyboard.visible() && (braveEnabled() || settings.whenDue() || settings.onUnlock())) checkKeyboardInsets();
     }
 
     private void trigger(Trigger trigger, int limit) {
+        trigger(trigger, limit, 0);
+    }
+
+    private void trigger(Trigger trigger, int limit, long unlockExpiry) {
         if (checkingUntil != 0) {
             if (allowed()) {
                 trace().event(Event.TRIGGER_DEFERRED);
@@ -426,9 +539,13 @@ public final class DropService extends AccessibilityService {
             return;
         }
         Trace.Run run = trace().begin(trigger, limit);
-        if (timerArmed && trigger == Trigger.SCROLL) trace().event(Event.TIMER_CANCELLED);
+        boolean reminder = trigger == Trigger.WHEN_DUE || trigger == Trigger.UNLOCK;
+        cancelProbe();
+        unlockUntil = 0;
+        if (timerArmed && trigger != Trigger.TIMER) trace().event(Event.TIMER_CANCELLED);
         timerArmed = false;
         handler.removeCallbacksAndMessages(null);
+        if (keyboard.visible() && (settings.whenDue() || settings.onUnlock())) checkKeyboardInsets();
         scrolls.resetCount(SystemClock.uptimeMillis());
         if (!allowed() || review != null || loading) {
             run.event(Event.BLOCKED);
@@ -441,15 +558,20 @@ public final class DropService extends AccessibilityService {
         updateBraveEvents();
         int request = ++generation;
         int source = settings.source();
+        String host = foreground;
         run.event(Event.LOADING);
-        Decks.run(this, db -> db.next(source), card -> {
+        Decks.run(this, db -> reminder && db.studyQueue(source).ready() < reminders.minimum()
+                ? null : db.next(source), card -> {
             if (generation != request) {
                 run.event(Event.STALE_LOAD);
                 return;
             }
             loading = false;
             loadFailed = false;
-            if (card == null || checkingUntil != 0 || !allowed() || shade() == Shade.OPEN) {
+            boolean expired = trigger == Trigger.UNLOCK && SystemClock.elapsedRealtime() >= unlockExpiry;
+            if (card == null || checkingUntil != 0 || !allowed() || shade() == Shade.OPEN
+                    || (reminder && (expired || !Objects.equals(host, foreground) || keyboard.visible()
+                    || reminders.muted() || reminders.coolingDown()))) {
                 run.event(card == null ? Event.EMPTY : Event.BLOCKED);
                 if (allowed()) scrolls.resumeSession(SystemClock.uptimeMillis());
                 schedule();
@@ -504,6 +626,7 @@ public final class DropService extends AccessibilityService {
     @Override public boolean onUnbind(Intent intent) {
         if (connected) {
             connected = false;
+            StudyNotification.foregroundCheck(null);
             Diagnostics.service(false);
             settings.prefs.unregisterOnSharedPreferenceChangeListener(changes);
             unregisterReceiver(interruptions);

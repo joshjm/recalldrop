@@ -143,6 +143,7 @@ final class Review {
         if (overlay || Diagnostics.trace().active()) guardOutsideTaps(window);
         dialog.setOnCancelListener(d -> dismissal = outside ? Reason.OUTSIDE : Reason.BACK);
         dialog.setOnDismissListener(d -> {
+            markReviewed(false);
             run.dismissed(dismissal);
             generation++;
             handler.removeCallbacksAndMessages(null);
@@ -205,10 +206,15 @@ final class Review {
     void show() {
         dialog.getWindow().setLayout(width, -2);
         dialog.show();
+        markReviewed(true);
         run.show(card);
         audio.beginReview();
         render(false);
         monitor();
+    }
+
+    private void markReviewed(boolean opening) {
+        if (settings.whenDue() || settings.onUnlock()) new Reminders(ui.context).reviewed(opening);
     }
 
     private void monitor() {
@@ -425,6 +431,7 @@ final class Review {
         boolean advance = burst.hasRoom();
         int request = ++generation;
         Decks.run(ui.context, db -> db.grade(submitted, ease, elapsed), saved -> {
+            StudyNotification.afterGrade(ui.context);
             run.event(saved ? Event.GRADE_ACKNOWLEDGED : Event.GRADE_REJECTED);
             if (!saved) {
                 dismiss(Reason.GRADE_REJECTED);
@@ -434,6 +441,7 @@ final class Review {
             }
         }, message -> {
             run.event(Event.GRADE_FAILED);
+            StudyNotification.refresh(ui.context);
             dismiss(Reason.GRADE_FAILED);
             error.accept("Rating not saved. " + message);
         });

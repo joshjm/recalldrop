@@ -10,7 +10,7 @@ final class Trace {
     static final Trace OFF = new Trace();
 
     enum Stop { USER, TIME_LIMIT, SIZE_LIMIT }
-    enum Trigger { TIMER, SCROLL, MANUAL }
+    enum Trigger { TIMER, SCROLL, MANUAL, WHEN_DUE, UNLOCK, NOTIFICATION }
     enum Signal { LIST, PAGE, SELECTION, BROWSER }
     enum Event {
         SERVICE_CONNECTED, SERVICE_DISCONNECTED, NAVIGATION, TIMER_CANCELLED,
@@ -19,7 +19,8 @@ final class Trace {
         ANSWER_READY, REPLAY, OUTSIDE_IGNORED, DRAG_IGNORED, GRADE_TOUCH_IGNORED, GRADE_SUBMITTED, GRADE_ACKNOWLEDGED,
         GRADE_REJECTED, GRADE_FAILED, NEXT_LOADING, NEXT_DUE, PAGE_BASELINE, VOLUME_DIALOG,
         PANE_CHECK, PANE_TRANSIENT, SHADE_OPEN, SHADE_CLOSED, TRIGGER_DEFERRED, SELECTION_MENU,
-        KEYBOARD_HIDDEN, KEYBOARD_UNCONFIRMED
+        KEYBOARD_HIDDEN, KEYBOARD_UNCONFIRMED, REMINDER_MUTED, REMINDER_COOLDOWN,
+        BELOW_MINIMUM, ALREADY_PROMPTED, REMINDER_UNAVAILABLE, UNLOCK_EXPIRED
     }
     enum Reason {
         ELIGIBLE, PAUSED, SERVICE, NO_FOREGROUND, OWN_APP, SYSTEM, SHADE, APP_RULE, PHONE_PERMISSION,
@@ -67,6 +68,7 @@ final class Trace {
         record("SETTINGS service=" + connected + " running=" + settings.running()
                 + " source=" + (settings.source() == Card.ANKI ? "provider" : "local")
                 + " timer_s=" + settings.interval(true) + " scrolls=" + settings.interval(false)
+                + " when_due=" + settings.whenDue() + " unlock=" + settings.onUnlock()
                 + " ramp=" + settings.ramp() + " selected_only=" + settings.prefs.getBoolean(Settings.SELECTED_ONLY, false)
                 + " browser_fallback=" + settings.bravePages() + " autoplay=" + settings.autoplay()
                 + " pause_media=" + settings.pauseMedia());

@@ -1,5 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.READ_PHONE_STATE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="com.ichi2.anki.permission.READ_WRITE_DATABASE" />
     <uses-feature android:name="android.hardware.telephony" android:required="false" />
     <queries>
@@ -22,12 +24,17 @@
         <activity android:name=".AppRulesActivity" android:exported="false" />
         <activity android:name=".AppListActivity" android:exported="false" />
         <activity android:name=".MediaActivity" android:exported="false" />
+        <activity android:name=".RemindersActivity" android:exported="false" />
         <activity android:name=".MainActivity" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <activity-alias android:name=".ReviewOne" android:exported="false" android:targetActivity=".MainActivity" />
+        <service android:name=".StudyNotification" android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+        <receiver android:name=".StudyNotification$Actions" android:exported="false" />
         <service
             android:name=".DropService"
             android:exported="true"

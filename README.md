@@ -54,8 +54,9 @@ cards and from RecallDrop's scheduler for local cards. The ratings and
 
 ### Choose when cards appear
 
-Set a timer, a scroll count or both. Optional [Anti-brainrot](#anti-brainrot)
-mode brings cards closer together as you keep scrolling.
+Set a timer, a scroll count or [study reminders](#study-reminders).
+Optional [Anti-brainrot](#anti-brainrot) mode brings cards closer together
+as you keep scrolling.
 
 | Light mode | Dark mode | Timer | Scrolling |
 |:---:|:---:|:---:|:---:|
@@ -71,8 +72,9 @@ mode brings cards closer together as you keep scrolling.
    on Android 8.1 or later. The built-in sample deck is Spanish. Use your own
    cards or [import either optional deck](#try-the-sample-decks).
    Manual reviews don't require phone or accessibility access.
-2. Under **Automatic reviews**, set **Timer**, **Scrolling**, or both. Open
-   [App rules](#app-rules) to choose where pop-ups are allowed.
+2. Under **Automatic reviews**, choose **Timer**, **Scrolling**, **When due**
+   or **On unlock**. You can combine them. Open [App rules](#app-rules) to
+   choose where pop-ups are allowed.
 3. Tap **Set up pop-ups**. On phones, allow phone state access for call
    detection. In Android Accessibility settings, enable **RecallDrop**. Return
    to the app and tap **Start reviews**. To try it quickly, set the timer to
@@ -93,14 +95,65 @@ the app and your device permits it. Manual reviews work without the service.
 **Choose your own pace.** Tap **Timer → Custom** for a whole number of
 seconds, minutes or hours (1 second to 24 hours). **Scrolling → Custom**
 accepts 1 to 10,000 scrolls. Tap **Save** to apply the value or **Cancel**
-to keep the previous setting. Existing presets still work. Turning both
-triggers off pauses reviews; choosing a new interval doesn't restart them.
+to keep the previous setting. Existing presets still work. Turning off
+the last automatic trigger pauses reviews. Turning a trigger on doesn't
+restart paused reviews.
 
 **Timer and Scrolling reset together.** Whichever triggers first clears
 both counts. Both start fresh when the card or group closes. For example,
 if the timer goes off after four of five swipes, it takes five new swipes
 to trigger another card. If scrolling wins, you get the full timer again.
 This doesn't reset your Anti-brainrot progress.
+
+### Study reminders
+
+Open **Automatic reviews → Study reminders**. **When due**, **On unlock**
+and **Study notification** all start off, including after an upgrade.
+
+- **When due** offers one card when the ready count reaches your minimum.
+  If enough cards are already waiting, you can get one initial prompt.
+  The count must drop below the minimum and rise again for another.
+- **On unlock** waits for Android to unlock and for an allowed app to be
+  active for about three seconds. The opportunity expires after 30 seconds.
+  RecallDrop never replaces the lock screen or opens itself on unlock.
+
+**Even with 200 cards waiting, either reminder offers one skippable card.**
+They never start an Anti-brainrot group. **Skip**, Back and **Pause** work
+immediately. Both reminders wait at least **15 minutes** after a review
+closes, including after a skip or restart. This cooldown doesn't stop
+**Timer** or **Scrolling**. If you only want these reminders, turn off both
+older triggers and tap **Start reviews**.
+
+**Minimum ready cards** starts at one. **Quiet hours** can span midnight.
+Both apply to due and unlock pop-ups and optional ready alerts, not to
+manual review, the silent count, Timer or Scrolling.
+
+#### Study notification
+
+Turn this on for a silent count and shortcuts, even without accessibility
+access. On Android 13 or later, allow notifications when prompted. Denying
+permission leaves this option off and doesn't prevent other reviews.
+Expand the notification to see its actions:
+
+- **Review** checks the current deck again and opens one card if available.
+- **Snooze** mutes due and unlock reminders and ready alerts for 15 minutes.
+  **End snooze** in Study reminders cancels it early.
+- **Pause** stops all automatic pop-ups and turns off **Alert when ready**.
+  The count and manual review remain available. Resume each option explicitly.
+
+**Alert when ready** is optional. The first count is silent. Later alerts
+require a change from below the minimum to at least that many cards.
+The notification shows the last checked count, not a live guarantee.
+It refreshes after a grade, when the app opens, and periodically as Android
+allows. Android may delay background updates, including after reboot.
+RecallDrop uses no exact alarm or continuously running notification service.
+
+For AnkiDroid, **ready** can include new, learning and review cards.
+RecallDrop uses the selected deck's counts and checks the scheduler's next
+card. It waits for a future intraday learning card instead of prompting
+early, even when **Review now** can study ahead. It only shows a next
+review time when known. If counts are unavailable, check AnkiDroid and its
+database permission rather than assuming there are no cards.
 
 ### App rules
 
@@ -153,7 +206,7 @@ five swipes. After five active minutes it takes four swipes, then three,
 two and one. Each further step adds one more due card per swipe, up to
 three. Rate a card to see the next one. **Skip** or Back ends the group
 immediately. An outside tap works after the first second of each card.
-Timer and manual reviews always show one card.
+Only **Scrolling** can show a group.
 
 The session follows you between eligible apps. Gaps of up to 30 seconds
 between swipes count, so watching a short clip counts too. Longer gaps,
@@ -323,6 +376,10 @@ to lower their volume instead.
   app doesn't request contacts, call logs, microphone or dialing permissions.
   Locking the device or switching to an app outside your rules dismisses
   a pop-up. Your app lists are saved locally, not your browsing activity.
+- The optional study notification contains no card or deck text. It is
+  marked local-only and hidden on the lock screen. Android's boot permission
+  lets the system retain its periodic refresh job across restarts. Turning
+  off **Study notification** cancels that job and removes the notification.
 - The timer runs while an eligible screen is active. Scrolls are estimates
   based on events apps report to Android; some apps report none. Either
   trigger can show a card, then both restart. No cards appear when none are due.

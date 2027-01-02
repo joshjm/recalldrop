@@ -36,6 +36,27 @@ final class Anki {
         }
     }
 
+    StudyQueue studyQueue() {
+        long deckId;
+        try (Cursor deck = query("selected_deck", "deck_id")) {
+            if (!deck.moveToFirst() || deck.isNull(0)) throw new IllegalStateException("Select a deck in AnkiDroid.");
+            deckId = deck.getLong(0);
+        }
+        try (Cursor deck = query("decks/" + deckId, "deck_count");
+             Cursor head = query("schedule", "note_id", "ord")) {
+            if (!deck.moveToFirst()) throw new IllegalStateException("Deck unavailable.");
+            String counts = deck.getString(0);
+            if (!head.moveToFirst()) return StudyQueue.anki(counts, false, 0, 0, System.currentTimeMillis());
+            String path = "notes/" + head.getLong(0) + "/cards/" + head.getInt(1);
+            try (Cursor card = query(path, "queue", "due")) {
+                if (!card.moveToFirst() || card.isNull(0) || card.isNull(1)) {
+                    throw new IllegalStateException("Card schedule unavailable.");
+                }
+                return StudyQueue.anki(counts, true, card.getInt(0), card.getLong(1), System.currentTimeMillis());
+            }
+        }
+    }
+
     private String styling(long noteId) {
         try (Cursor note = query("notes/" + noteId, "mid")) {
             if (!note.moveToFirst()) throw new IllegalStateException("AnkiDroid note not found.");

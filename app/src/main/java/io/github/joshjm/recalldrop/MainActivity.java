@@ -30,6 +30,8 @@ import static io.github.joshjm.recalldrop.Trace.Event;
 
 public final class MainActivity extends Page {
     private boolean active;
+    private boolean displayedRunning;
+    private boolean reviewRequested;
     private int generation;
     private Review review;
     private final ActivityResultLauncher<String> phone = registerForActivityResult(
@@ -47,6 +49,17 @@ public final class MainActivity extends Page {
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         page("RecallDrop", true);
+        reviewRequested = state == null && notificationAction(getIntent());
+    }
+
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        reviewRequested = notificationAction(intent);
+    }
+
+    private boolean notificationAction(Intent intent) {
+        return intent.getComponent() != null && intent.getComponent().getClassName().equals(getPackageName() + ".ReviewOne")
+                && (intent.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) == 0;
     }
 
     @Override protected void onResume() {
@@ -54,6 +67,11 @@ public final class MainActivity extends Page {
         Diagnostics.trace().checkTime();
         active = true;
         render();
+        if (new Reminders(this).notification()) StudyNotification.configure(this);
+        if (reviewRequested) {
+            reviewRequested = false;
+            if (new Reminders(this).notification()) reviewNow(Trace.Trigger.NOTIFICATION);
+        }
     }
 
     @Override protected void onPause() {
@@ -61,6 +79,12 @@ public final class MainActivity extends Page {
         generation++;
         if (review != null) review.dismiss(Trace.Reason.APP_PAUSE);
         super.onPause();
+    }
+
+    @Override public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        // A notification action doesn't necessarily pause and resume the underlying activity.
+        if (hasFocus && active && review == null && displayedRunning != settings.running()) render();
     }
 
     private void render() {
@@ -74,7 +98,7 @@ public final class MainActivity extends Page {
         TextView detail = ui.text(Card.SOURCES[source], 16, R.color.on_tonal);
         summary.addView(count);
         ui.add(summary, detail, 2);
-        MaterialButton now = ui.button("Review now", true, this::reviewNow);
+        MaterialButton now = ui.button("Review now", true, () -> reviewNow(Trace.Trigger.MANUAL));
         now.setEnabled(false);
         ui.add(summary, now, 14);
         body.addView(summary);
@@ -109,7 +133,8 @@ public final class MainActivity extends Page {
         ui.divider(body);
 
         boolean enabled = accessibilityEnabled();
-        boolean running = settings.running() && enabled && !settings.needsPhoneAccess();
+        displayedRunning = settings.running();
+        boolean running = displayedRunning && enabled && !settings.needsPhoneAccess();
         AppRules rules = settings.appRules();
         ui.add(body, ui.heading("Automatic reviews"), 22);
         String state = running && rules.emptySelection() ? "No pop-ups. Choose an app in App rules that isn't always quiet."
@@ -125,6 +150,8 @@ public final class MainActivity extends Page {
         }), 10);
         body.addView(ui.option("Timer", ReviewInterval.label(true, settings.interval(true)), () -> chooseTrigger(true)));
         body.addView(ui.option("Scrolling", ReviewInterval.label(false, settings.interval(false)), () -> chooseTrigger(false)));
+        body.addView(ui.option("Study reminders", "When due, On unlock and notification",
+                () -> startActivity(new Intent(this, RemindersActivity.class))));
         ScrollRamp.Mode mode = settings.ramp();
         String intensity = mode.label;
         if (mode != ScrollRamp.Mode.OFF && settings.interval(false) == 0) intensity += " · Scrolling is off";
@@ -167,13 +194,14 @@ public final class MainActivity extends Page {
         startActivity(new Intent(this, AppRulesActivity.class));
     }
 
-    private void reviewNow() {
+    private void reviewNow(Trace.Trigger trigger) {
         if (review != null) return;
-        Trace.Run run = Diagnostics.trace().begin(Trace.Trigger.MANUAL, 1);
+        Trace.Run run = Diagnostics.trace().begin(trigger, 1);
         run.event(Event.LOADING);
         int request = ++generation;
         int source = settings.source();
-        Decks.run(this, db -> db.next(source), card -> {
+        Decks.run(this, db -> trigger == Trace.Trigger.NOTIFICATION && db.studyQueue(source).ready() == 0
+                ? null : db.next(source), card -> {
             if (request != generation || !active) {
                 run.event(Event.STALE_LOAD);
                 return;
@@ -184,6 +212,7 @@ public final class MainActivity extends Page {
                 message("No cards due right now.");
             } else if (settings.interrupted()) {
                 run.event(Event.BLOCKED);
+                render();
                 message("Reviews are paused during calls and while locked.");
             } else {
                 run.event(Event.DUE);
@@ -195,6 +224,7 @@ public final class MainActivity extends Page {
             }
         }, error -> {
             run.event(Event.LOAD_FAILED);
+            if (active && generation == request) render();
             message(error);
         });
     }
@@ -274,8 +304,8 @@ public final class MainActivity extends Page {
                     return;
                 }
                 settings.setInterval(timer, index, 0);
-                if (index == 0 && settings.interval(!timer) == 0) {
-                    message("Reviews paused. Turn on a timer or scrolling to start.");
+                if (!settings.hasTriggers()) {
+                    message("Reviews paused. Choose an automatic trigger to start.");
                 }
                 render();
             }));
@@ -352,8 +382,8 @@ public final class MainActivity extends Page {
     }
 
     private void setup() {
-        if (settings.interval(true) == 0 && settings.interval(false) == 0) {
-            message("Choose a timer or scroll count first.");
+        if (!settings.hasTriggers()) {
+            message("Choose a timer, scroll count or study reminder first.");
         } else if (settings.appRules().emptySelection()) {
             appRules();
         } else if (settings.needsPhoneAccess()) {

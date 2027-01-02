@@ -117,21 +117,36 @@ final class Decks extends SQLiteOpenHelper {
 
     record Status(String title, String detail, boolean ready, boolean empty) {}
 
-    Status status(int source) {
-        if (source == Card.ANKI) return anki.status();
+    private record LocalCounts(int total, int usable, int ready, long nextAt) {}
+
+    private LocalCounts localCounts(int source) {
         try (Cursor c = getReadableDatabase().rawQuery(
-                "SELECT COUNT(*),SUM(due<=CAST(? AS INTEGER)),MIN(due),COUNT(due) FROM "
-                        + "(SELECT CASE WHEN " + FITS + " THEN due END AS due FROM cards WHERE source=?)",
+                "SELECT COUNT(*), COUNT(due), SUM(due<=CAST(?1 AS INTEGER)), "
+                        + "MIN(CASE WHEN due>CAST(?1 AS INTEGER) THEN due END) FROM "
+                        + "(SELECT CASE WHEN " + FITS + " THEN due END AS due FROM cards WHERE source=?2)",
                 new String[]{Long.toString(System.currentTimeMillis()), Integer.toString(source)})) {
             c.moveToFirst();
-            if (c.getInt(0) == 0) return new Status("No cards yet", "Add or import your first card.", false, true);
-            if (c.getInt(3) == 0) return new Status("Cards too large", "Check oversized entries in My cards.", false, false);
-            int due = c.getInt(1);
-            if (due > 0) return new Status(due + (due == 1 ? " card due" : " cards due"), Card.SOURCES[source], true, false);
-            long minutes = Math.max(1, (c.getLong(2) - System.currentTimeMillis() + 59999) / Card.MINUTE);
-            return new Status("All caught up", "Next review in " + (minutes < 60 ? minutes + " min" :
-                    (minutes + 59) / 60 + " hr"), false, false);
+            return new LocalCounts(c.getInt(0), c.getInt(1), c.getInt(2), c.getLong(3));
         }
+    }
+
+    StudyQueue studyQueue(int source) {
+        if (source == Card.ANKI) return anki.studyQueue();
+        LocalCounts counts = localCounts(source);
+        if (counts.total > 0 && counts.usable == 0) throw new IllegalStateException("Cards too large.");
+        return StudyQueue.local(counts.ready, counts.nextAt);
+    }
+
+    Status status(int source) {
+        if (source == Card.ANKI) return anki.status();
+        LocalCounts counts = localCounts(source);
+        if (counts.total == 0) return new Status("No cards yet", "Add or import your first card.", false, true);
+        if (counts.usable == 0) return new Status("Cards too large", "Check oversized entries in My cards.", false, false);
+        int due = counts.ready;
+        if (due > 0) return new Status(due + (due == 1 ? " card due" : " cards due"), Card.SOURCES[source], true, false);
+        long minutes = Math.max(1, (counts.nextAt - System.currentTimeMillis() + 59999) / Card.MINUTE);
+        return new Status("All caught up", "Next review in " + (minutes < 60 ? minutes + " min" :
+                (minutes + 59) / 60 + " hr"), false, false);
     }
 
     Card next(int source) {
